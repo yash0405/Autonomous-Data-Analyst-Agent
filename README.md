@@ -1,240 +1,179 @@
-# Autonomous Data Analyst — a Skills-First Hackathon Submission
+# Scout — Autonomous Data Analyst
 
-A natural-language data analyst that lives **entirely in 7 Markdown skill
-files and 3 tiny Python scripts**. Drop it into any repository, point it at
-any Postgres database, and any modern AI assistant becomes a working
-business-intelligence analyst.
+Natural-language → SQL → answer, in **9 Markdown skill files + 3 Python scripts (~250 lines)**.
+User asks an English question → AI follows the skills → queries Postgres via Redash (read-only) → returns one-sentence answer + table + SQL + optional chart.
 
-> **The submission is `.claude/` + `scripts/`.**
-> A separate `demo/` folder provides a browser-based test harness so
-> non-technical evaluators can verify the skills work without installing
-> Claude Code or VS Code Copilot.
+> **Submission = `.claude/` + `scripts/`.** `demo/` is a browser test harness for non-tech judges; it's not graded.
 
 ---
 
-## What's in the repo
+## Repo
 
 ```
-.
-├── .claude/                                ← THE SUBMISSION (graded on its own merits)
-│   ├── agents/
-│   │   ├── data-analyst.agent.md           ← VS Code Copilot custom agent — answers questions
-│   │   ├── data-visualizer.agent.md        ← VS Code Copilot custom agent — visualizes results
-│   │   └── metadata-generator.agent.md     ← VS Code Copilot custom agent — onboards a NEW DB
-│   └── skills/                             ← 9 skills (1 orchestrator + 6 pipeline stages + 1 on-demand + 1 onboarding)
-│       ├── data-analyst/SKILL.md           ← Orchestrator: the entry point for any question
-│       ├── route-question/SKILL.md         ← Stage 1: security guardrail
-│       ├── select-tables/SKILL.md          ← Stage 2: pick 1-3 relevant tables
-│       ├── plan-query/SKILL.md             ← Stage 3: CoT decomposition
-│       ├── generate-sql/SKILL.md           ← Stage 4: write ONE PostgreSQL SELECT
-│       ├── execute-sql/SKILL.md            ← Stage 5: run via Redash + self-heal up to 3 retries
-│       ├── summarize-result/SKILL.md       ← Stage 6: 1-sentence answer + follow-ups
-│       ├── visualize-result/SKILL.md       ← Stage 7 (on-demand): chart spec + insight
-│       └── generate-metadata/SKILL.md      ← Onboarding: interactively document any new DB
-│
-├── CLAUDE.md                               ← Claude Code auto-loaded project instructions
-│
-├── scripts/                                ← The ONLY DB-touching code (~150 lines total)
-│   ├── run_sql.py                          ← Execute one read-only SQL via Redash → JSON
-│   ├── get_schema.py                       ← Dump the live DDL (via Redash)
-│   └── bootstrap_metadata.py               ← One-time: introspect any DB → metadata pack
-│
-├── metadata/                               ← Curated table metadata (auto-generatable)
-├── data_dictionary.json                    ← Business jargon → SQL fragment
-│
-├── demo/                                   ← TEST HARNESS (not the submission)
-│   ├── runner.py                           ← Loads skills as LLM system prompt
-│   ├── app.py                              ← Streamlit chat UI + Visualize button
-│   └── README.md                           ← Explains why this folder exists
-│
-├── .env.example                            ← The ONLY config you need to edit
-└── requirements.txt
+.claude/
+  agents/          data-analyst · data-visualizer · metadata-generator   (Copilot custom agents)
+  skills/          9 SKILL.md files (1 orchestrator + 6 pipeline + 1 on-demand + 1 onboarding)
+CLAUDE.md          Claude Code auto-loaded project instructions
+scripts/
+  run_sql.py       Redash REST API executor → JSON
+  get_schema.py    Live DDL dump (via Redash)
+  bootstrap_metadata.py   Non-interactive metadata generator
+metadata/          index.yaml + per-table YAML docs
+data_dictionary.json    Business jargon → SQL fragment
+demo/              Streamlit harness (runner.py + app.py + README.md)
+.env.example       Template; copy to .env and fill in 3 lines
+requirements.txt   7 packages
 ```
 
 ---
 
-## The 6-stage pipeline (lives entirely in `.claude/skills/`)
+## Pipeline
 
 ```
 User question
-     │
-     ▼
-┌──────────────────────────────────────────┐
-│ 1. route-question                        │ ← regex-style judgment, no script
-│    Block DDL/DML, injection, off-topic   │
-└────────┬─────────────────────────────────┘
-         │ allowed
-         ▼
-┌──────────────────────────────────────────┐
-│ 2. select-tables                         │ ← reads metadata/index.yaml
-│    Pick 1-3 relevant tables              │
-└────────┬─────────────────────────────────┘
-         │
-         ▼
-┌──────────────────────────────────────────┐
-│ 3. plan-query                            │ ← 6-line CoT decomposition
-│    TABLES/JOINS/FILTERS/AGG/SHAPE        │
-└────────┬─────────────────────────────────┘
-         │
-         ▼
-┌──────────────────────────────────────────┐
-│ 4. generate-sql                          │ ← ONE PostgreSQL SELECT
-│    Schema-grounded + jargon-aware        │
-└────────┬─────────────────────────────────┘
-         │
-         ▼
-┌──────────────────────────────────────────┐
-│ 5. execute-sql                           │ ← calls scripts/run_sql.py
-│    READ-ONLY · 5s timeout · 500-row cap  │
-│    On error → re-plan, retry ≤ 3×        │
-└────────┬─────────────────────────────────┘
-         │
-         ▼
-┌──────────────────────────────────────────┐
-│ 6. summarize-result                      │ ← 1-sentence answer + table + follow-ups
-└──────────────────────────────────────────┘
+  ▼  1. route-question      ← block DDL/DML, injection, PII, off-topic
+  ▼  2. select-tables       ← pick 1-3 from metadata/index.yaml
+  ▼  3. plan-query          ← 6-line CoT decomposition
+  ▼  4. generate-sql        ← ONE PostgreSQL SELECT
+  ▼  5. execute-sql         ← run via Redash; self-heal ≤ 3 retries
+  ▼  6. summarize-result    ← 1-sentence answer + 3 follow-ups
+  ▼  7. visualize-result    ← (on-demand) chart spec + analytical insight
 ```
-
-Read [.claude/skills/](.claude/skills/) to see the verbatim procedure each
-stage follows. The system is ~600 lines of Markdown + ~150 lines of helper
-scripts. That's it.
 
 ---
 
-## How to test — THREE paths, pick whichever suits your environment
+## Setup (5 minutes)
 
-### Path A — Non-technical (just open a browser)
+### 1. Get the Redash API key
+Redash → profile (top-right) → **Edit Profile** → **API Key** → Show → copy.
 
-Best for judges who don't want to install Claude Code / Copilot.
+### 2. Find the Redash data source ID
 
+**Method A (admin):** Redash → Settings → Data Sources → click your Postgres source → the URL ends with `/data_sources/<ID>`.
+
+**Method B (anyone):**
 ```bash
-# 1. Configure the database (only step you must do)
+curl -H "Authorization: Key YOUR_KEY" https://redash.your-org.com/api/data_sources
+```
+Pick the `id` of the right Postgres entry from the JSON list. **Use a dev/staging source for testing**, not prod-live.
+
+### 3. Configure `.env`
+```bash
 cp .env.example .env
-# Edit .env — set POSTGRES_HOST / PORT / DB / USER / PASSWORD
-# (Optional for the demo: also set OPENAI_API_KEY + OPENAI_BASE_URL if you want
-#  the harness to drive the skills via an LLM gateway — see .env.example.)
-
-# 2. Install deps
-pip install -r requirements.txt
-
-# 3. Start the harness
-streamlit run demo/app.py
-# Browser opens at http://localhost:8501 — type a question
 ```
-
-The harness loads every `.claude/skills/*/SKILL.md` file as the LLM's system
-prompt at runtime — the skills are still doing the work. See
-[demo/README.md](demo/README.md) for the architecture diagram.
-
-### Path B — Claude Code (the way the skills are designed for)
-
-```bash
-cp .env.example .env  # set POSTGRES_* fields
-cd /path/to/this/repo
-claude
-# Then ask in the new session: "How many verified meets this week?"
-```
-
-Claude Code auto-loads `CLAUDE.md`, sees the data-analyst skill, walks the
-pipeline. No LLM key needed — Claude IS the LLM.
-
-### Path C — VS Code with Copilot Chat
-
-```
-@data-analyst How many active users last month?
-```
-
-Copilot loads `.claude/agents/data-analyst.agent.md` (the custom agent) which
-references the skills.
-
----
-
-## Plug into any Postgres (no curated metadata required)
-
-The submission works on ANY schema:
-
-```bash
-# Point .env at your Postgres
-# (Optional but recommended) Auto-generate starter metadata:
-python scripts/bootstrap_metadata.py --out metadata
-# (Optional) Add domain jargon to data_dictionary.json
-```
-
-If you skip the optional steps, the agent still works — it falls back to live
-schema introspection (`scripts/get_schema.py`) and the AI's general knowledge.
-
-## Two execution paths — direct or Redash (auto-detected)
-
-| Path | When to use | Skill | Script |
-|---|---|---|---|
-| **Direct psycopg2** | DB host is reachable from the agent's environment | `execute-sql` | `scripts/run_sql.py` |
-| **Redash API** | DB is firewalled / governance requires Redash audit logs | `execute-sql-redash` | `scripts/run_sql_redash.py` |
-
-Configure Path B by setting these in `.env`:
-
+Edit `.env`:
 ```env
 REDASH_URL=https://redash.your-org.com
-REDASH_API_KEY=<your personal API key>
-REDASH_DATA_SOURCE_ID=<numeric id of the Postgres data source>
+REDASH_API_KEY=<from step 1>
+REDASH_DATA_SOURCE_ID=<from step 2>
+```
+Optional (only for browser demo path): `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL`.
+
+### 4. Install
+```bash
+python -m venv venv && source venv/bin/activate
+pip install -r requirements.txt
 ```
 
-If both `REDASH_URL` and `REDASH_API_KEY` are present, `demo/runner.py`
-**auto-switches** to the Redash path. The two scripts share an identical
-JSON output contract, so no other file changes are needed.
+### 5. Run — pick one
+```bash
+streamlit run demo/app.py     # Path A — browser at http://localhost:8501
+claude                        # Path B — Claude Code (auto-loads CLAUDE.md)
+# Path C — VS Code Copilot: type @data-analyst <question>
+```
+
+For Path B/C **no LLM key is needed** — the AI loading the skills IS the LLM.
 
 ---
 
-## Safety model (defense in depth)
+## Tables Scout already knows about
 
-Every layer is enforced inside `scripts/run_sql.py` — the AI cannot bypass it
-because it's the only path to the database.
+Metadata is curated for these **5 tables** (under `metadata/tables/`):
 
-| Layer | Mechanism |
+| Table | What it holds |
 |---|---|
-| Application | `route-question` skill rejects DDL/DML/injection/off-topic before any work |
-| Application | `run_sql.py` regex rejects anything not starting with `SELECT`/`WITH` |
-| Connection | `SET TRANSACTION READ ONLY` on every query |
-| Connection | `SET LOCAL statement_timeout = 5000` (5-second kill) |
-| Connection | Hard cap `LIMIT 500` via wrapping subquery |
+| `employee` | Master roster of IndiaMart employees |
+| `iil_vertical` | Vertical ID → vertical name + active/inactive flag |
+| `sts_dsr_call` | Records when any user updates a call disposition |
+| `sts_dsr_meeting` | Records when a CSD executive updates a meeting on MERP |
+| `sts_dsr_sales` | Records when an NSD executive updates a meeting on MERP |
+
+> **Want more tables?** Open Scout in Claude Code / Copilot and say *"Set up the analyst for this database"* (or *"generate metadata for table X"*). The `generate-metadata` skill asks 5 short questions, samples rows from each chosen table, and writes the new `metadata/tables/<name>.yaml` + updates `metadata/index.yaml` — ~5 minutes for 5–10 tables.
+>
+> Non-interactive fallback: `python scripts/bootstrap_metadata.py --out metadata`.
 
 ---
 
-## Why "skills-first" matters
+## Safety — 5 layers
 
-Most NL-to-SQL agents are 1,000+ lines of Python orchestrating prompts.
-Hard to read, hard to port, hard to trust.
+A write attempt has to pass all five. It can't.
 
-This submission flips that:
+1. `route-question` skill — blocks write **intent** in the user's question
+2. `generate-sql` skill — instructed to NEVER emit non-SELECT (🛑 banner)
+3. `CLAUDE.md` + every agent + every Stage-3/4/5 skill — 🛑 banner listing 12 forbidden keywords
+4. `scripts/run_sql.py` — regex rejects anything not starting with `SELECT/WITH` and blocks `INSERT/UPDATE/DELETE/DROP/TRUNCATE/ALTER/CREATE/GRANT/REVOKE/COPY/VACUUM/REINDEX`
+5. Redash data source's role permissions at the database level
 
-- **The system IS the prompts.** 7 short Markdown files any AI can follow.
-- **Total executable code:** 3 helper scripts (~150 lines), under 60 lines each.
-- **The test harness** (`demo/`) is ~200 lines of optional glue so non-technical evaluators can verify the skills in a browser — explicitly NOT the graded artifact.
-
-A judge can read the entire system in 10 minutes (7 skills × 1-2 min each)
-and audit the safety in 30 seconds.
+Plus: 5-second statement timeout, hard 500-row cap.
 
 ---
 
-## For the video / PPT
+## PII protection
 
-The 60-second demo flow:
+Asking for any of these returns **only** *"This is PII information, we can't show — please ask the DB admin for such info."* — no SQL generated:
 
-1. Show `.claude/skills/` — 7 Markdown files (the system).
-2. Show `scripts/run_sql.py` — 70 lines, the only DB code.
-3. Open browser to the harness, ask "How many verified meets this week?"
-4. Point at the trace: each of the 6 stages fired in order.
-5. Ask a malicious query (`DROP TABLE …`) — show route-question blocking it.
-6. Point at `.env` — change one line, agent works on a totally different DB.
+- Contact / mobile / phone number
+- Email address
+- Aadhaar card number
+- PAN card
+- Passport
 
-That's the entire pitch: **portable, auditable, plug-and-play.**
+Aggregate counts (*"how many users have a verified email?"*) are still allowed — only values are blocked.
+
+---
+
+## Visualization
+
+After a successful query, click **📊 Visualize** in the browser. The `visualize-result` skill picks the best chart (bar / line / scatter / pie / histogram / KPI) and writes a one-sentence **analytical** insight (*"Top 3 reps make 38% of revenue — concentration risk"*, not *"this is a bar chart"*). Renders with Plotly Express.
+
+---
+
+## The 9 skills
+
+| Skill | Role |
+|---|---|
+| `data-analyst` | Orchestrator — walks stages 1–6 |
+| `route-question` | Guardrail: DDL/DML, injection, PII, off-topic |
+| `select-tables` | Pick 1–3 tables via keyword match |
+| `plan-query` | CoT decomposition |
+| `generate-sql` | Write ONE PostgreSQL SELECT |
+| `execute-sql` | Run via Redash + self-heal ≤ 3 |
+| `summarize-result` | 1-sentence answer + 3 follow-ups |
+| `visualize-result` | (On-demand) chart + insight |
+| `generate-metadata` | Onboard any new DB |
+
+All 9 are [agentskills.io](https://agentskills.io) spec-compliant.
+
+---
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `REDASH_URL is not set` | `cp .env.example .env` then edit |
+| `401 Authorization failed` | Re-copy API key (Step 1) |
+| `relation does not exist` | Wrong `REDASH_DATA_SOURCE_ID` — verify with Method B (Step 2) |
+| `Redash job timed out` | Filter date range, or raise `REDASH_POLL_TIMEOUT_S` in `.env` |
+| "Out of scope" on a real question | Rephrase using a domain noun (e.g. add "sales", "users", "table") |
+| Streamlit port busy | `pkill -f streamlit` then re-run |
+
+Trace every stage in the **🪜 Pipeline trace** expander in the UI.
 
 ---
 
 ## Stack
 
-- **Postgres** — any version, any host
-- **Python 3.10+** — for the 3 helper scripts (psycopg2, dotenv, pyyaml)
-- **An AI assistant** — Claude Code, VS Code Copilot, Cursor, etc. (Path A bundles its own LLM client for non-tech demos)
+Postgres (via Redash REST API · read-only) · Python 3.10+ · An AI assistant (Claude Code / VS Code Copilot / Cursor / API). No LangChain. No LangGraph. No MCP. No FastAPI.
 
-No LangChain. No LangGraph. No MCP server. No FastAPI. The skills + 3 scripts
-+ your database are the entire system.
+
+
