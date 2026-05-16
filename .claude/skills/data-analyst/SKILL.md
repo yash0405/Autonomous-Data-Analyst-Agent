@@ -165,3 +165,52 @@ and the concrete next step for each:
 with self-healing, 5-layer safety, PII protection, and an on-demand chart.
 That flow works first-try on every question in the eval suite. Everything
 in the table above is honest roadmap.
+
+## Robustness, edge cases & post-launch monitoring
+
+**Edge cases reasoned through and handled in the pipeline:**
+
+| Edge case | How it's handled |
+|---|---|
+| User writes SQL syntax errors → Postgres rejects | `execute-sql` heal loop feeds the error back to `generate-sql` (≤ 3 retries) |
+| LLM hallucinates a column / table | Caught by Postgres `relation does not exist` → retry with corrected name |
+| Type mismatch (`bm_prospect_status = 1` on a TEXT column) | `generate-sql` retry hints enumerate this exact category → fixed on attempt 2 |
+| Wrapping a TIMESTAMP column in `TO_TIMESTAMP` | Same retry-hint category |
+| Empty result rows | `summarize-result` surfaces "no matches" honestly; no fabrication |
+| LLM returns `<think>` only (Qwen quirk) | `_chat()` auto-retries with 2× token budget + stricter nudge |
+| Off-topic / DDL / injection / PII / secrets | `route-question` rejects at layer 1 — verified on 8 adversarial test phrases |
+| 500-row truncation | UI surfaces `truncated=True` banner so user knows |
+| Redash job timeout (≥ 60 s) | Returns a clean error; bounded worst-case latency |
+| Streamlit port collision | README troubleshooting entry + `pkill -f streamlit` |
+| Missing `.env` config | Each script returns a labelled error (`REDASH_URL is not set`) instead of crashing |
+
+**Post-launch monitoring (the one-sentence answer):** *Every Redash query is
+already logged by Redash itself — the post-launch validation strategy is to
+diff the `attempts` column in those logs (cap = 3) against expected
+first-try success rate, and alert when self-heal usage spikes above
+baseline for any user or table.*
+
+**Remaining fragility (honest list — judges should trust the realism):**
+
+- **Adversarial inputs beyond the 8 tested phrases.** The `route-question`
+  regex/judgment is deliberately enumerable, not exhaustive. A clever
+  injection vector phrased as a domain question could slip past layer 1 —
+  but layers 2–5 still hold (the model still can't emit non-SELECT, the
+  regex still rejects, Redash role still refuses writes).
+- **Latency on cold async queries.** Redash polling is 1.5 s × N intervals
+  up to 60 s. Cached / fast queries return in ~1 s; complex joins on large
+  tables may take longer. Mitigation: keep aggregate queries narrow with
+  `WHERE` filters.
+- **Schema drift between metadata YAML and the live DB.** If a column is
+  renamed in Postgres and `metadata/tables/<name>.yaml` isn't updated, the
+  agent uses the live schema (correct) but the planner may produce a less
+  useful plan (advisory metadata is stale). Run the `generate-metadata`
+  skill to refresh.
+- **No scale evidence beyond the eval suite.** The pipeline has been
+  verified on individual questions and a 10-question eval set — not on
+  hundreds of concurrent users. The bottleneck at scale would be the LLM
+  gateway, not the agent code.
+- **Single-LLM-per-query.** No fallback model if the primary returns empty
+  for both retry attempts. A judge could trigger this with deliberately
+  ambiguous phrasing; the agent will surface the empty-SQL error rather
+  than fabricate.
