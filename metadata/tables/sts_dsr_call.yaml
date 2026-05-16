@@ -1,9 +1,10 @@
 table: sts_dsr_call
 description: |
-  Daily Sales Report log of customer calls. Each row represents one outbound
-  call attempt by an employee to a company, with disposition and follow-up.
-business_purpose: Answers "who called which prospect, when, what happened, and what is the next step."
-grain: one row per call attempt (one employee, one company, one timestamp)
+  Records created when any user updates a call disposition on any GLID via
+  weberp, MERP, or teledashboards. Each row is one call disposition update
+  by one user against one GLID (company lead identifier).
+business_purpose: Answers "who marked what disposition on which GLID, through which platform, and what was the outcome."
+grain: one row per call disposition update (one user, one GLID, one timestamp)
 estimated_rows: ~1000
 primary_key: sts_dsr_call_id
 foreign_keys:
@@ -36,8 +37,8 @@ columns:
     is_status_code: false
     needs_mapping: false
   - name: sts_dsr_call_entrydate
-    type: TEXT
-    description: When the call was logged; TEXT "DD/MM/YY HH:MM" — needs casting for date math.
+    type: TIMESTAMP
+    description: When the call was logged.
     jargon_aliases: ["call date", "call entry date", "logged on", "call logged date", "date of call"]
     is_status_code: false
     needs_mapping: false
@@ -66,8 +67,8 @@ columns:
     is_status_code: false
     needs_mapping: false
   - name: sts_dsr_app_date
-    type: TEXT
-    description: Scheduled appointment date; TEXT — needs casting.
+    type: TIMESTAMP
+    description: Scheduled appointment date.
     jargon_aliases: ["appointment date", "meeting date", "next meet date", "appt date"]
     is_status_code: false
     needs_mapping: false
@@ -97,8 +98,8 @@ columns:
     needs_mapping: false
   - name: fk_sts_company_id
     type: INTEGER
-    description: Foreign key to the prospect/customer company.
-    jargon_aliases: ["company", "company id", "client id", "prospect id", "account id"]
+    description: GLID (company lead identifier) the call disposition is logged against.
+    jargon_aliases: ["company", "company id", "client id", "prospect id", "account id", "GLID", "glid"]
     is_status_code: false
     needs_mapping: false
   - name: sts_dsr_call_by_func_area_id
@@ -157,10 +158,12 @@ columns:
     needs_mapping: true
   - name: bl_call_result
     type: INTEGER
-    description: Coded BL call result.
-    jargon_aliases: ["BL result", "business line result"]
+    description: Disposition marked by the executive for a GLID. The code's human-readable description lives in the iil_module_disposition master table — JOIN to resolve.
+    jargon_aliases: ["BL result", "business line result", "disposition", "call disposition", "GLID disposition", "disposition marked"]
     is_status_code: true
     needs_mapping: true
+    lookup_table: iil_module_disposition
+    join_hint: "JOIN iil_module_disposition d ON d.<id_col> = c.bl_call_result to get the disposition description."
   - name: fk_sts_comp_child_id
     type: INTEGER
     description: Foreign key to the child/branch entity of the company.
@@ -168,11 +171,16 @@ columns:
     is_status_code: false
     needs_mapping: false
   - name: updateed_through
-    type: INTEGER
-    description: Coded source/channel through which the call entry was updated.
-    jargon_aliases: ["updated via", "update channel", "update source", "logged from"]
-    is_status_code: true
-    needs_mapping: true
+    type: TEXT
+    description: Platform/channel that logged the disposition. Stored as a string pattern — use LIKE to filter.
+    jargon_aliases: ["updated via", "update channel", "update source", "logged from", "platform", "MERP", "voice bot", "winback", "teledashboard", "weberp"]
+    is_status_code: false
+    needs_mapping: false
+    pattern_map:
+      "%MERP%": "NSD MERP app"
+      "SALES VOICE AGENT": "NSD voice bot"
+      "%Winback%": "Winback dashboard"
+      "%weberp-tele%": "NSD L1 ERP / Teledashboard platform"
   - name: call_duration
     type: INTEGER
     description: Duration of the call in seconds.
@@ -192,8 +200,8 @@ columns:
     is_status_code: false
     needs_mapping: false
   - name: sts_dsr_mod_date
-    type: TEXT
-    description: Last modification timestamp of the call row; TEXT — needs casting.
+    type: TIMESTAMP
+    description: Last modification timestamp of the call row.
     jargon_aliases: ["modified date", "last updated", "mod date"]
     is_status_code: false
     needs_mapping: false
@@ -234,8 +242,8 @@ columns:
     is_status_code: true
     needs_mapping: true
   - name: sts_dsr_call_mgr_lead_date
-    type: TEXT
-    description: Date the manager flagged this as a lead; TEXT — needs casting.
+    type: TIMESTAMP
+    description: Date the manager flagged this as a lead.
     jargon_aliases: ["manager lead date", "mgr lead date", "lead flagged date"]
     is_status_code: false
     needs_mapping: false
@@ -246,8 +254,8 @@ columns:
     is_status_code: false
     needs_mapping: false
   - name: sts_dsr_call_mgr_review_date
-    type: TEXT
-    description: When the manager reviewed the call; TEXT — needs casting.
+    type: TIMESTAMP
+    description: When the manager reviewed the call.
     jargon_aliases: ["manager review date", "mgr review date", "reviewed on"]
     is_status_code: false
     needs_mapping: false

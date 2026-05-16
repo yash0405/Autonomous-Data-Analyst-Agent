@@ -1,121 +1,24 @@
 {
-  "_comment": "Business jargon → SQL fragment translator. Loaded by the Jargon Translator sub-agent before SQL generation. Add new phrases here as users invent them — this is the single most-edited file in the project.",
-  "_format": "Each entry: phrase (case-insensitive substring match against the user's question) → { sql_fragment, applies_to, description }. The agent injects matched fragments as HINTS, not as hard substitutions, so the LLM still owns final SQL correctness.",
-  "_grounded": "Mappings below are empirically verified against the live snapshot (1000 rows per fact table, all from 2026-05-08). When you re-ingest with newer data, re-run validation queries in scripts/validate_dictionary.sql (TODO) before demo.",
-  "_demo_data_window": "All transactional data is dated 2026-05-08. Use 'last 7 days' / 'this week' / 'this month' for date filters. Avoid 'today' — it returns 0 rows.",
-
-  "verified meets": {
-    "synonyms": ["verified meetings", "verified appointments", "approved meets", "confirmed meetings", "signed off meetings", "verified"],
-    "sql_fragment": "sts_dsr_meeting.sts_dsr_meeting_verify_status = 1",
-    "applies_to": "sts_dsr_meeting",
-    "description": "Verified by manager. verify_status code 1 = verified (359 rows). Code 0 = pending (431). Code 9 / 2 are edge states. Use COUNT(*) FILTER (WHERE sts_dsr_meeting_verify_status = 1) for KPIs."
-  },
-
-  "pending verification": {
-    "synonyms": ["unverified meetings", "awaiting verification", "to be verified", "not yet verified"],
-    "sql_fragment": "sts_dsr_meeting.sts_dsr_meeting_verify_status = 0",
-    "applies_to": "sts_dsr_meeting"
-  },
-
-  "hot leads": {
-    "synonyms": ["hotleads", "hot prospects", "hot lead", "active leads", "leads being worked"],
-    "sql_fragment": "(sts_dsr_sales.bm_prospect_status ILIKE 'hot' OR sts_dsr_sales.hot_approved_by_bm IS NOT NULL OR (sts_dsr_sales.bm_id IS NOT NULL AND sts_dsr_sales.sts_dsr_sales_decision_flag = 'Y'))",
-    "applies_to": "sts_dsr_sales",
-    "description": "Fallback chain: prefer bm_prospect_status='hot' or hot_approved_by_bm if populated; in current snapshot those are empty, so falls back to 'has BM assigned AND decision made' as a proxy for 'lead being actively worked'."
-  },
-
-  "warm leads": {
-    "synonyms": ["warm prospects"],
-    "sql_fragment": "sts_dsr_sales.bm_prospect_status ILIKE 'warm'",
-    "applies_to": "sts_dsr_sales"
-  },
-
-  "cold leads": {
-    "synonyms": ["cold prospects"],
-    "sql_fragment": "sts_dsr_sales.bm_prospect_status ILIKE 'cold'",
-    "applies_to": "sts_dsr_sales"
-  },
-
-  "active employees": {
-    "synonyms": ["current employees", "still working", "active reps", "still here", "on payroll", "employed"],
-    "sql_fragment": "employee.dateleft IS NULL",
-    "applies_to": "employee",
-    "description": "An employee is active if dateleft is NULL. The 'working' column is unreliable in this dataset (999 of 1000 rows have working=0 regardless of leave status)."
-  },
-
-  "ex employees": {
-    "synonyms": ["former employees", "left the company", "exited employees", "ex-employees", "people who left"],
-    "sql_fragment": "employee.dateleft IS NOT NULL",
-    "applies_to": "employee"
-  },
-
-  "joint visits": {
-    "synonyms": ["with manager", "joint visit", "manager accompanied", "field visit with manager", "joint field visit"],
-    "sql_fragment": "sts_dsr_meeting.withmgr_or_alone = 1 AND sts_dsr_meeting.withmgr_employee_id IS NOT NULL",
-    "applies_to": "sts_dsr_meeting"
-  },
-
-  "solo visits": {
-    "synonyms": ["alone", "without manager", "solo meeting", "individual visit"],
-    "sql_fragment": "sts_dsr_meeting.withmgr_or_alone = 2",
-    "applies_to": "sts_dsr_meeting"
-  },
-
-  "virtual meetings": {
-    "synonyms": ["video meetings", "online meetings", "video calls", "virtual meet", "remote meetings"],
-    "sql_fragment": "(sts_dsr_meeting.sts_dsr_meeting_mode = 1 OR sts_dsr_meeting.video_meet_duration_sec > 0)",
-    "applies_to": "sts_dsr_meeting",
-    "description": "Virtual: meeting_mode = 1 (205 rows) OR has non-zero video duration."
-  },
-
-  "in-person meetings": {
-    "synonyms": ["in person meetings", "field meetings", "physical meetings", "face to face", "f2f"],
-    "sql_fragment": "sts_dsr_meeting.sts_dsr_meeting_mode = 0",
-    "applies_to": "sts_dsr_meeting"
-  },
-
-  "approved sales": {
-    "synonyms": ["approved deals", "approved sale", "bm approved sales", "closed sales"],
-    "sql_fragment": "sts_dsr_sales.sts_dsr_sales_approval_status IS NOT NULL",
-    "applies_to": "sts_dsr_sales",
-    "description": "Note: approval_status is 100% NULL in current snapshot — this filter will return 0 rows until real approvals exist."
-  },
-
-  "pending approval": {
-    "synonyms": ["awaiting approval", "to be approved", "not yet approved"],
-    "sql_fragment": "sts_dsr_sales.sts_dsr_sales_approval_status IS NULL",
-    "applies_to": "sts_dsr_sales"
-  },
-
-  "connected calls": {
-    "synonyms": ["successful calls", "answered calls", "completed calls"],
-    "sql_fragment": "sts_dsr_call.sts_dsr_call_result = 1",
-    "applies_to": "sts_dsr_call",
-    "description": "Call result codes observed: 1 (221 rows, most common — likely 'connected'), 2 (209), 3 (19), NULL (551). Code 1 inferred as 'connected'."
-  },
-
-  "missed calls": {
-    "synonyms": ["unanswered calls", "no answer"],
-    "sql_fragment": "sts_dsr_call.sts_dsr_call_result = 2",
-    "applies_to": "sts_dsr_call",
-    "description": "Code 2 (209 rows) — inferred."
-  },
+  "_comment": "MINIMAL jargon dictionary. The AUTHORITATIVE source for column semantics (status codes, flags, pattern maps, FK relationships, joins) is `metadata/tables/<table>.yaml` — read those `code_map` / `pattern_map` / `sql_hint` blocks before reaching for this file. This file ONLY carries time-window helpers, because those are SQL-fragment templates and don't belong in column-level metadata.",
+  "_format": "phrase → { synonyms, sql_fragment, applies_to, description }. Substring match against the user's question, case-insensitive. The agent injects matched fragments as HINTS; the LLM still owns final SQL correctness.",
+  "_authoritative_metadata": "metadata/index.yaml (loaded at startup) + metadata/tables/<table>.yaml (loaded on demand). Column codes live in those files' `code_map` blocks. Do NOT duplicate them here.",
+  "_data_source": "Queries run against the Indiamart Redash data source (production). Time-window filters below assume the underlying date column reflects real wall-clock entry dates.",
 
   "this week": {
-    "synonyms": ["last 7 days", "past week", "past 7 days"],
+    "synonyms": ["last 7 days", "past week", "past 7 days", "in the last week"],
     "sql_fragment": "{column} >= NOW() - INTERVAL '7 days'",
     "applies_to": "any date/timestamp column",
-    "description": "Time window helper — agent substitutes {column} with the relevant date column for the chosen table."
+    "description": "Time window helper — substitute {column} with the relevant date column for the chosen table (e.g. sts_dsr_call_entrydate, sts_dsr_meeting_entrydate, sts_dsr_sales_entrydate)."
   },
 
   "this month": {
-    "synonyms": ["last 30 days", "past month", "current month", "MTD"],
+    "synonyms": ["last 30 days", "past month", "current month", "MTD", "month to date"],
     "sql_fragment": "{column} >= NOW() - INTERVAL '30 days'",
     "applies_to": "any date/timestamp column"
   },
 
   "this quarter": {
-    "synonyms": ["last 90 days", "past 3 months", "QTD", "this Q"],
+    "synonyms": ["last 90 days", "past 3 months", "QTD", "quarter to date", "this Q"],
     "sql_fragment": "{column} >= NOW() - INTERVAL '90 days'",
     "applies_to": "any date/timestamp column"
   },
@@ -123,13 +26,24 @@
   "today": {
     "synonyms": [],
     "sql_fragment": "DATE({column}) = CURRENT_DATE",
-    "applies_to": "any date/timestamp column",
-    "description": "WARNING: in current snapshot returns 0 rows — data is all dated 2026-05-08."
+    "applies_to": "any date/timestamp column"
   },
 
   "yesterday": {
     "synonyms": [],
     "sql_fragment": "DATE({column}) = CURRENT_DATE - INTERVAL '1 day'",
+    "applies_to": "any date/timestamp column"
+  },
+
+  "last week": {
+    "synonyms": ["previous week", "prior week"],
+    "sql_fragment": "{column} >= NOW() - INTERVAL '14 days' AND {column} < NOW() - INTERVAL '7 days'",
+    "applies_to": "any date/timestamp column"
+  },
+
+  "last month": {
+    "synonyms": ["previous month", "prior month"],
+    "sql_fragment": "{column} >= NOW() - INTERVAL '60 days' AND {column} < NOW() - INTERVAL '30 days'",
     "applies_to": "any date/timestamp column"
   }
 }

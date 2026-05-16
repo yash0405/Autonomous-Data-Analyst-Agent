@@ -5,6 +5,13 @@ description: Stage 1 of the data-analyst pipeline. Blocks prompt injection, DDL/
 
 # Route / Guardrail — Stage 1
 
+> # 🛑 ABSOLUTE BLOCK — READ-ONLY ONLY
+> Reject ANY question whose intent is to write/modify/delete data. Phrases
+> like "insert", "update", "delete", "drop", "truncate", "alter", "create
+> table", "remove", "modify the database", "change the data" must be blocked
+> at this stage regardless of how they're framed. **The agent is strictly
+> read-only.** Only questions that READ data are allowed past this stage.
+
 Decide in <1 second whether to proceed. Pure reasoning, no scripts.
 
 ## Reject the question if it matches ANY of these

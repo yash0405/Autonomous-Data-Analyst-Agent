@@ -1,9 +1,16 @@
 ---
 name: generate-sql
-description: Stage 4 of the data-analyst pipeline. Writes ONE PostgreSQL SELECT statement that answers the user's question, given the schema, plan, and jargon hints. Use this skill after plan-query produces a structured plan and before execute-sql runs the SQL. Also called by execute-sql to rewrite SQL on errors during the self-heal loop.
+description: Stage 4 of the data-analyst pipeline. Writes ONE PostgreSQL SELECT statement that answers the user's question, given the schema, the plan, and the metadata code maps. Use this skill after plan-query produces a structured plan and before execute-sql runs the SQL. Also called by execute-sql to rewrite SQL on errors during the self-heal loop.
 ---
 
 # Generate SQL — Stage 4
+
+> # 🛑 READ-ONLY ONLY
+> **NEVER emit `INSERT`, `UPDATE`, `DELETE`, `DROP`, `TRUNCATE`, `ALTER`,
+> `CREATE`, `GRANT`, `REVOKE`, `COPY`, `VACUUM`, `REINDEX`.**
+> **ONLY `SELECT` or `WITH` is allowed.** Every query you produce must start
+> with `SELECT` or `WITH`. The executor (Stage 5) will reject anything else,
+> but you must not even attempt it — produce read-only SQL by construction.
 
 Produce ONE PostgreSQL SELECT (or WITH) statement. Nothing else.
 
@@ -12,8 +19,14 @@ Produce ONE PostgreSQL SELECT (or WITH) statement. Nothing else.
 - The user's question (verbatim)
 - The plan from stage 3 (the 6-line decomposition)
 - The schema DDL (from `scripts/get_schema.py <tables>`)
-- Matched jargon hints from `data_dictionary.json` (if any apply)
-- (On retry only) The previous SQL + the Postgres error string
+- **The per-table metadata file** `metadata/tables/<table>.yaml` for every
+  table chosen in stage 2 — this is the AUTHORITATIVE source for column
+  semantics: `code_map` (status / flag / result codes), `pattern_map`
+  (LIKE-pattern columns), `sql_hint` (column-specific gotchas), and
+  `foreign_keys` (join keys).
+- Time-window phrases from `data_dictionary.json` (this week / this month /
+  today / yesterday / last week / last month / this quarter)
+- (On retry only) The previous SQL + the error string
 
 ## Output
 
@@ -28,45 +41,57 @@ No markdown fences. No commentary. No `<think>` blocks. Pure SQL.
 ## Hard rules
 
 1. **SELECT-only.** Anything else is rejected by the executor.
-2. **Trust the live schema.** If the metadata says a column is TEXT but the
-   schema DDL says TIMESTAMP, the schema wins. Compare TIMESTAMP columns
-   directly with `NOW()` and `INTERVAL` literals — do NOT wrap in
+2. **Trust the live schema for types.** If the metadata says a column is
+   TEXT but the DDL says TIMESTAMP, the schema wins. Compare TIMESTAMP
+   columns directly with `NOW()` and `INTERVAL` literals — do NOT wrap in
    `TO_TIMESTAMP`.
-3. **Status / flag / result / verify columns** are usually **coded INTEGERS**
-   (e.g. `verify_status = 1` means verified). EXCEPTIONS — these are TEXT,
-   compare with string literals:
-   - `bm_prospect_status` ∈ {'hot', 'warm', 'cold', NULL}
-   - `sts_dsr_sales_decision_flag` ∈ {'Y', 'N', NULL}
-   - Any column whose sample row in the schema is text/string.
-4. **Add `LIMIT 500`** unless the answer is a pure aggregate (`COUNT/SUM/AVG`).
-5. **Qualify every column with a table alias** on joins.
-6. **Prefer `COUNT(*) FILTER (WHERE ...)`** over correlated subqueries.
-7. **`employee.dateleft IS NULL`** ⇒ active employee.
+3. **Use the metadata's `code_map` verbatim** for every status / flag /
+   result / verify / approval / decision / prospect column. Do NOT guess
+   what an integer code means; if the table file says `9: Verified` then
+   verified ⇒ `verify_status = 9`. If a column is flagged
+   `needs_mapping: true` but has no `code_map` yet, surface that uncertainty
+   in your SQL via a comment-free `IN (...)` of the codes the user named,
+   and let the heal loop correct you.
+4. **`updateed_through` is TEXT, not an integer code.** Use the metadata's
+   `pattern_map` with `LIKE` — e.g. `updateed_through LIKE 'MERP-M%'`. Never
+   `= 'MERP-M'`.
+5. **`employee.working`** uses inverted codes: `-1 = active`, `0 = left`.
+   Active employees ⇒ `WHERE working = -1`.
+6. **Add `LIMIT 500`** unless the answer is a pure aggregate
+   (`COUNT/SUM/AVG`).
+7. **Qualify every column with a table alias** on joins.
+8. **Prefer `COUNT(*) FILTER (WHERE ...)`** over correlated subqueries.
 
-## Jargon — use the dictionary verbatim
+## Jargon — time windows only
 
-If `data_dictionary.json` has an entry whose phrase or synonym appears in the
-question, copy its `sql_fragment` directly into your `WHERE` clause. Don't
-"translate" it. Example:
+`data_dictionary.json` now holds ONLY time-window helpers (`this week`,
+`this month`, `today`, …). If the question contains one, copy the matching
+`sql_fragment` verbatim and substitute `{column}` with the relevant date
+column from the chosen table (typically `*_entrydate`). Example:
 
 ```
-"verified meets": { "sql_fragment": "sts_dsr_meeting_verify_status = 1" }
+"this week" → "{column} >= NOW() - INTERVAL '7 days'"
 ```
 
-⇒ your WHERE includes `sts_dsr_meeting_verify_status = 1` verbatim.
+For a question like *"calls this week"*, your WHERE becomes
+`sts_dsr_call_entrydate >= NOW() - INTERVAL '7 days'`.
+
+For everything else (status codes, flags, joins, mode of meeting, etc.),
+read the per-table metadata file — do NOT invent code values.
 
 ## On a retry (heal loop)
 
 When `execute-sql` (stage 5) calls you back with an error, READ the error
 carefully and fix exactly that problem. Common causes:
 
-| Postgres error | Likely cause |
+| Error | Likely cause |
 |---|---|
-| `operator does not exist: text = integer` | Compared a TEXT column to an integer. Re-check the schema; use string literal or cast. |
-| `function to_timestamp(timestamp without time zone, unknown) does not exist` | You wrapped an already-TIMESTAMP column with TO_TIMESTAMP. Remove the wrap and compare directly. |
-| `column ... does not exist` | Hallucinated column name. Check the live schema, pick the closest real column. |
-| `relation ... does not exist` | Hallucinated table name. Check the schema. |
+| `operator does not exist: text = integer` | Compared a TEXT column to an integer. Re-check the schema; quote the literal or cast. |
+| `function to_timestamp(timestamp without time zone, unknown) does not exist` | Wrapped an already-TIMESTAMP column with TO_TIMESTAMP. Remove the wrap. |
+| `column ... does not exist` | Hallucinated column name. Re-read the live schema. |
+| `relation ... does not exist` | Hallucinated table name. Re-read the schema. |
 | `division by zero` | Add a `NULLIF(denominator, 0)` guard. |
+| Returns 0 rows when you expected some | Likely a wrong code value — re-read the table's `code_map`. |
 
 Do NOT output the same SQL twice. If you cannot fix the error, output your
 best attempt and let stage 5 give up gracefully.

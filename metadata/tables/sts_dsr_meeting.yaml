@@ -1,9 +1,11 @@
 table: sts_dsr_meeting
 description: |
-  Daily Sales Report log of face-to-face or virtual meetings with prospects.
-  Each row is one meeting conducted by an employee with a company.
-business_purpose: Answers "which meetings happened, who attended, were they verified by the manager, and what was the outcome."
-grain: one row per meeting (one employee, one company, one date)
+  Records created when a CSD (Client Servicing Department) executive updates
+  a meeting on the MERP mobile app. Also stores records of video meetings
+  done by users across ALL verticals (not just CSD). Each row is one such
+  meeting with one company.
+business_purpose: Answers "which CSD/video meetings happened, who attended, were they verified, and what was the outcome (mode, duration, participants)."
+grain: one row per CSD/video meeting (one employee, one company, one date)
 estimated_rows: ~1000
 primary_key: sts_dsr_meeting_id
 foreign_keys:
@@ -27,14 +29,14 @@ columns:
     is_status_code: false
     needs_mapping: false
   - name: sts_dsr_meeting_entrydate
-    type: TEXT
-    description: When the meeting record was created; TEXT "DD/MM/YY HH:MM" — needs casting.
+    type: TIMESTAMP
+    description: When the meeting record was created.
     jargon_aliases: ["entry date", "logged date", "meeting logged on", "created on"]
     is_status_code: false
     needs_mapping: false
   - name: sts_dsr_meeting_date
-    type: TEXT
-    description: Actual date the meeting took place; TEXT — needs casting.
+    type: TIMESTAMP
+    description: Actual date the meeting took place.
     jargon_aliases: ["meeting date", "meet date", "appointment date", "date of meeting"]
     is_status_code: false
     needs_mapping: false
@@ -117,8 +119,8 @@ columns:
     is_status_code: true
     needs_mapping: true
   - name: sts_dsr_meeting_verify_date
-    type: TEXT
-    description: When the meeting was verified by the manager; TEXT — needs casting.
+    type: TIMESTAMP
+    description: When the meeting was verified by the manager.
     jargon_aliases: ["verify date", "verification date", "approved on", "verified on"]
     is_status_code: false
     needs_mapping: false
@@ -153,17 +155,21 @@ columns:
     is_status_code: true
     needs_mapping: true
   - name: sts_dsr_meet_mod_date
-    type: TEXT
-    description: Last modification timestamp; TEXT — needs casting.
+    type: TIMESTAMP
+    description: Last modification timestamp.
     jargon_aliases: ["modified date", "last updated"]
     is_status_code: false
     needs_mapping: false
   - name: sts_dsr_meeting_verify_status
     type: INTEGER
-    description: Coded manager verification status of the meeting (verified/pending/rejected).
-    jargon_aliases: ["verified meets", "verified meetings", "approved meets", "confirmed meetings", "verified appointments", "meeting verification", "verify status", "approval status of meeting", "meeting approved", "meeting verified"]
+    description: Verification status of the meeting. Only value 9 means verified; every other value is unverified.
+    jargon_aliases: ["verified meets", "verified meetings", "approved meets", "confirmed meetings", "verified appointments", "meeting verification", "verify status", "approval status of meeting", "meeting approved", "meeting verified", "unverified meetings"]
     is_status_code: true
     needs_mapping: true
+    code_map:
+      9: "Verified"
+      _default: "Unverified"   # anything other than 9
+    sql_hint: "Use WHERE sts_dsr_meeting_verify_status = 9 for verified; WHERE sts_dsr_meeting_verify_status <> 9 OR IS NULL for unverified."
   - name: sts_dsr_meeting_mode
     type: INTEGER
     description: Coded mode of meeting (in-person, virtual, phone).
@@ -171,14 +177,14 @@ columns:
     is_status_code: true
     needs_mapping: true
   - name: virtual_meet_start_time
-    type: TEXT
-    description: Start time of the virtual meeting; TEXT — needs casting.
+    type: TIMESTAMP
+    description: Start time of the virtual meeting.
     jargon_aliases: ["virtual start time", "online start time", "meeting start"]
     is_status_code: false
     needs_mapping: false
   - name: virtual_meet_end_time
-    type: TEXT
-    description: End time of the virtual meeting; TEXT — needs casting.
+    type: TIMESTAMP
+    description: End time of the virtual meeting.
     jargon_aliases: ["virtual end time", "online end time", "meeting end"]
     is_status_code: false
     needs_mapping: false

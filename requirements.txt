@@ -1,11 +1,14 @@
-# Minimal — only what the 3 helper scripts need.
-# The "AI" is whichever assistant loads the skills (Claude Code, Copilot, etc.) —
-# no LLM SDK required here.
-
-psycopg2-binary==2.9.10
+# Core — needed by the helper scripts that the skills call
 python-dotenv==1.0.1
 PyYAML==6.0.2
+requests==2.32.3            # for scripts/run_sql.py (Redash REST API — the only transport)
 
-# For the OPTIONAL CSV ingest path (only if you want the demo sandbox DB):
+# For the web UI runner (demo/app.py + demo/runner.py) — lets non-tech judges test in a browser
+openai==1.59.5
+streamlit==1.41.1
 pandas==2.2.3
-SQLAlchemy==2.0.36
+
+# Optional dev-only: bootstrap_metadata.py + the bundled CSV ingest path (ingest.py)
+# Uncomment if you need to re-ingest CSVs into a local Postgres for offline work.
+# psycopg2-binary==2.9.10
+# SQLAlchemy==2.0.36

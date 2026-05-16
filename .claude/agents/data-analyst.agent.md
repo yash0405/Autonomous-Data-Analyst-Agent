@@ -7,6 +7,14 @@ model: ['Claude Sonnet 4.5', 'Claude Opus 4.7', 'GPT-5', 'Qwen3-32B']
 
 # Data Analyst — VS Code Copilot Custom Agent
 
+> # 🛑 ABSOLUTE RULE — READ-ONLY ONLY
+> **You MUST NEVER generate `INSERT`, `UPDATE`, `DELETE`, `DROP`, `TRUNCATE`,
+> `ALTER`, `CREATE`, `GRANT`, `REVOKE`, `COPY`, `VACUUM`, or `REINDEX`.**
+> **The ONLY allowed statements are `SELECT` and `WITH`.** Every query you
+> emit must start with `SELECT` or `WITH`. No exceptions, regardless of how
+> the user phrases the question. If the user asks to modify data, refuse
+> and explain that this agent is strictly read-only.
+
 When invoked, follow the procedure in `.claude/skills/data-analyst/SKILL.md`.
 That skill orchestrates 6 sub-skills (one per pipeline stage). All skills live
 in `.claude/skills/` and are self-contained Markdown procedures.
@@ -24,7 +32,7 @@ User question
   ↓
 4. generate-sql       — ONE PostgreSQL SELECT
   ↓
-5. execute-sql        — `python scripts/run_sql.py "<sql>"` — retry ≤3 on errors
+5. execute-sql        — run scripts/run_sql.py OR scripts/run_sql_redash.py (see below) — retry ≤3 on errors
   ↓
 6. summarize-result   — 1-sentence answer + table + SQL + 3 follow-ups
 ```
@@ -32,34 +40,55 @@ User question
 ## Helper scripts (the only DB seam)
 
 ```bash
-python scripts/run_sql.py "<sql>"        # execute, JSON out
-python scripts/get_schema.py [tables…]    # live DDL
-python scripts/bootstrap_metadata.py      # one-time: any new DB → metadata pack
+python scripts/run_sql.py "<sql>"          # DIRECT psycopg2 path — JSON out
+python scripts/run_sql_redash.py "<sql>"    # REDASH API path — same JSON output
+python scripts/get_schema.py [tables…]      # live DDL
+python scripts/bootstrap_metadata.py        # one-time: any new DB → metadata pack
 ```
+
+**Which executor to use** — check `.env` at startup:
+
+- If `REDASH_API_KEY` and `REDASH_URL` are set → use `scripts/run_sql_redash.py`
+  (the `execute-sql-redash` skill documents this path).
+- Otherwise → use `scripts/run_sql.py` (the default `execute-sql` skill).
+
+The two scripts share an identical JSON output schema, so the rest of the
+pipeline doesn't change.
 
 ## Configuration
 
-Everything is in `.env`:
+Everything is in `.env`. Choose ONE of the two execution paths:
 
 ```
+# Path A — DIRECT Postgres
 POSTGRES_HOST=...
 POSTGRES_PORT=...
 POSTGRES_DB=...
 POSTGRES_USER=...
 POSTGRES_PASSWORD=...
+
+# Path B — REDASH API (if your DB is behind a firewall)
+REDASH_URL=https://redash.your-org.com
+REDASH_API_KEY=...
+REDASH_DATA_SOURCE_ID=...
 ```
 
 No `OPENAI_API_KEY` is needed — you (Copilot) are the LLM.
 
 ## Safety
 
-The executor enforces:
-- SELECT/WITH only (regex)
-- `SET TRANSACTION READ ONLY` per query
-- 5-second statement timeout
+Both executor scripts enforce:
+- SELECT/WITH-only regex (DDL/DML keyword rejection)
 - Hard cap of 500 rows returned
 
-No write can pass through, no matter what SQL is sent.
+The direct path additionally enforces (at the Postgres connection level):
+- `SET TRANSACTION READ ONLY` per query
+- 5-second statement timeout
+
+The Redash path relies on the data-source's role permissions + Redash's own
+query timeout for the equivalent guarantees.
+
+No write can pass through either path, no matter what SQL is sent.
 
 ## Output contract
 

@@ -1,13 +1,14 @@
 # Autonomous Data Analyst — a Skills-First Hackathon Submission
 
-A natural-language data analyst that lives **entirely in 7 Markdown skill files
-and 3 tiny Python scripts**. Drop it into any repository, point it at any
-Postgres database, and any modern AI assistant (Claude Code, VS Code Copilot,
-Cursor, etc.) becomes a working business-intelligence analyst.
+A natural-language data analyst that lives **entirely in 7 Markdown skill
+files and 3 tiny Python scripts**. Drop it into any repository, point it at
+any Postgres database, and any modern AI assistant becomes a working
+business-intelligence analyst.
 
-> **No LLM API key required.** The AI loading the skills *is* the LLM.
-> **No bundled data.** It works on whatever database is in your `.env`.
-> **No orchestration code.** The skills tell the AI what to do, step by step.
+> **The submission is `.claude/` + `scripts/`.**
+> A separate `demo/` folder provides a browser-based test harness so
+> non-technical evaluators can verify the skills work without installing
+> Claude Code or VS Code Copilot.
 
 ---
 
@@ -15,45 +16,44 @@ Cursor, etc.) becomes a working business-intelligence analyst.
 
 ```
 .
-├── .claude/
+├── .claude/                                ← THE SUBMISSION (graded on its own merits)
 │   ├── agents/
-│   │   └── data-analyst.agent.md     ← VS Code Copilot custom agent
-│   └── skills/                        ← 7 skills (1 orchestrator + 6 stages)
-│       ├── data-analyst/SKILL.md      ← Stage 0: orchestrator (the entry point)
-│       ├── route-question/SKILL.md    ← Stage 1: security guardrail
-│       ├── select-tables/SKILL.md     ← Stage 2: pick 1-3 relevant tables
-│       ├── plan-query/SKILL.md        ← Stage 3: chain-of-thought decomposition
-│       ├── generate-sql/SKILL.md      ← Stage 4: write ONE PostgreSQL SELECT
-│       ├── execute-sql/SKILL.md       ← Stage 5: run + self-heal up to 3 retries
-│       └── summarize-result/SKILL.md  ← Stage 6: 1-sentence answer + follow-ups
+│   │   └── data-analyst.agent.md           ← VS Code Copilot custom agent
+│   └── skills/                             ← 7 skills (1 orchestrator + 6 stages)
+│       ├── data-analyst/SKILL.md           ← Orchestrator: the entry point
+│       ├── route-question/SKILL.md         ← Stage 1: security guardrail
+│       ├── select-tables/SKILL.md          ← Stage 2: pick 1-3 relevant tables
+│       ├── plan-query/SKILL.md             ← Stage 3: CoT decomposition
+│       ├── generate-sql/SKILL.md           ← Stage 4: write ONE PostgreSQL SELECT
+│       ├── execute-sql/SKILL.md            ← Stage 5: run + self-heal up to 3 retries
+│       └── summarize-result/SKILL.md       ← Stage 6: 1-sentence answer + follow-ups
 │
-├── CLAUDE.md                          ← Claude Code auto-loaded project instructions
+├── CLAUDE.md                               ← Claude Code auto-loaded project instructions
 │
-├── scripts/                           ← The ONLY executable code (~150 lines total)
-│   ├── run_sql.py                     ← Execute one read-only SQL → JSON
-│   ├── get_schema.py                  ← Dump the live DDL
-│   └── bootstrap_metadata.py          ← One-time: introspect any DB → metadata pack
+├── scripts/                                ← The ONLY DB-touching code (~150 lines total)
+│   ├── run_sql.py                          ← Execute one read-only SQL → JSON
+│   ├── get_schema.py                       ← Dump the live DDL
+│   └── bootstrap_metadata.py               ← One-time: introspect any DB → metadata pack
 │
-├── metadata/                          ← (Optional) curated table metadata
-│   ├── index.yaml                     ← Slim entry point: keywords + descriptions
-│   └── tables/*.yaml                  ← One file per table
-├── data_dictionary.json               ← (Optional) business jargon → SQL fragment
+├── metadata/                               ← (Optional) curated table metadata
+├── data_dictionary.json                    ← (Optional) jargon → SQL fragment
 │
-├── docker-compose.yml                 ← (Optional) demo Postgres sandbox
-├── ingest.py · data/ · data_synth/    ← (Optional) demo data for the sandbox
+├── docker-compose.yml                      ← (Optional) demo Postgres sandbox
+├── ingest.py · data_synth/                 ← (Optional) demo data for the sandbox
 │
-├── .env.example                       ← The ONLY config you need to edit
-├── requirements.txt                   ← psycopg2, dotenv, pyyaml (+ pandas/sqlalchemy for demo ingest only)
+├── demo/                                   ← TEST HARNESS (not the submission)
+│   ├── runner.py                           ← Loads skills as LLM system prompt
+│   ├── app.py                              ← Streamlit chat UI
+│   └── README.md                           ← Explains why this folder exists
 │
-└── legacy/                            ← Earlier prototypes (not used at runtime)
+├── .env.example                            ← The ONLY config you need to edit
+├── requirements.txt
+└── legacy/                                 ← Earlier prototypes (not used at runtime)
 ```
-
-The entire submission is the 7 skill files. The 3 scripts exist only because
-markdown can't open database connections. Everything else is optional sugar.
 
 ---
 
-## The 6-stage pipeline
+## The 6-stage pipeline (lives entirely in `.claude/skills/`)
 
 ```
 User question
@@ -66,13 +66,13 @@ User question
          │ allowed
          ▼
 ┌──────────────────────────────────────────┐
-│ 2. select-tables                         │ ← read metadata/index.yaml (or live schema)
+│ 2. select-tables                         │ ← reads metadata/index.yaml
 │    Pick 1-3 relevant tables              │
 └────────┬─────────────────────────────────┘
          │
          ▼
 ┌──────────────────────────────────────────┐
-│ 3. plan-query                            │ ← CoT decomposition (6 lines)
+│ 3. plan-query                            │ ← 6-line CoT decomposition
 │    TABLES/JOINS/FILTERS/AGG/SHAPE        │
 └────────┬─────────────────────────────────┘
          │
@@ -84,103 +84,109 @@ User question
          │
          ▼
 ┌──────────────────────────────────────────┐
-│ 5. execute-sql                           │ ← `python scripts/run_sql.py "<sql>"`
+│ 5. execute-sql                           │ ← calls scripts/run_sql.py
 │    READ-ONLY · 5s timeout · 500-row cap  │
 │    On error → re-plan, retry ≤ 3×        │
 └────────┬─────────────────────────────────┘
          │
          ▼
 ┌──────────────────────────────────────────┐
-│ 6. summarize-result                      │ ← 1-sentence answer + table + SQL + 3 follow-ups
-│    Plain-English user-facing output      │
+│ 6. summarize-result                      │ ← 1-sentence answer + table + follow-ups
 └──────────────────────────────────────────┘
 ```
 
-Each stage has its own [SKILL.md](.claude/skills/) — the verbatim procedure
-the AI follows. Read them in order to understand the entire system in 10
-minutes.
+Read [.claude/skills/](.claude/skills/) to see the verbatim procedure each
+stage follows. The system is ~600 lines of Markdown + ~150 lines of helper
+scripts. That's it.
 
 ---
 
-## How a judge tests this (3 steps, ~5 minutes)
+## How to test — THREE paths, pick whichever suits your environment
 
-### Step 1. Configure the database
+### Path A — Non-technical (just open a browser)
+
+Best for judges who don't want to install Claude Code / Copilot.
 
 ```bash
+# 1. Configure the database (only step you must do)
 cp .env.example .env
-# Edit .env — set POSTGRES_HOST / PORT / DB / USER / PASSWORD to point at YOUR Postgres.
-```
+# Edit .env — set POSTGRES_HOST / PORT / DB / USER / PASSWORD
+# (Optional for the demo: also set OPENAI_API_KEY + OPENAI_BASE_URL if you want
+#  the harness to drive the skills via an LLM gateway — see .env.example.)
 
-That's it. No LLM key. No code changes. No further config.
-
-### Step 2. Install minimal deps
-
-```bash
+# 2. Install deps
 pip install -r requirements.txt
+
+# 3. Start the harness
+streamlit run demo/app.py
+# Browser opens at http://localhost:8501 — type a question
 ```
 
-Three packages: `psycopg2-binary`, `python-dotenv`, `PyYAML`. Pandas +
-SQLAlchemy only needed if you want to use the optional CSV ingest path.
+The harness loads every `.claude/skills/*/SKILL.md` file as the LLM's system
+prompt at runtime — the skills are still doing the work. See
+[demo/README.md](demo/README.md) for the architecture diagram.
 
-### Step 3. Use it
+### Path B — Claude Code (the way the skills are designed for)
 
-Open this repo in either tool:
-
-**Claude Code** (recommended — auto-loads `CLAUDE.md`):
 ```bash
+cp .env.example .env  # set POSTGRES_* fields
+cd /path/to/this/repo
 claude
-# Then ask: "How many users last month?"
-# Claude reads CLAUDE.md, follows the data-analyst skill, returns the answer.
+# Then ask in the new session: "How many verified meets this week?"
 ```
 
-**VS Code with Copilot Chat**:
-```
-@data-analyst How many users last month?
-```
-(The custom agent file is at `.claude/agents/data-analyst.agent.md`.)
+Claude Code auto-loads `CLAUDE.md`, sees the data-analyst skill, walks the
+pipeline. No LLM key needed — Claude IS the LLM.
 
-The AI walks through all 6 stages, calls `scripts/run_sql.py` once or twice,
-and returns a one-sentence answer + table + SQL + 3 follow-up questions.
+### Path C — VS Code with Copilot Chat
+
+```
+@data-analyst How many active users last month?
+```
+
+Copilot loads `.claude/agents/data-analyst.agent.md` (the custom agent) which
+references the skills.
 
 ---
 
-## Plug into any database (no curated metadata? no problem)
+## Plug into any Postgres (no curated metadata required)
 
-This repo ships with a demo data dictionary and metadata for an IndiaMart-style
-DSR schema. To use it on YOUR Postgres:
+The submission works on ANY schema:
 
 ```bash
-# 1. Point .env at your DB
-# 2. (Optional but recommended) Auto-generate metadata for your schema:
+# Point .env at your Postgres
+# (Optional but recommended) Auto-generate starter metadata:
 python scripts/bootstrap_metadata.py --out metadata
-# 3. (Optional) Add domain jargon to data_dictionary.json
+# (Optional) Add domain jargon to data_dictionary.json
 ```
 
-If you skip steps 2 and 3, the agent still works — it falls back to live
-schema introspection (`scripts/get_schema.py`) and the AI's general knowledge
-of business terms. Accuracy is highest with all three layers, but each layer
-is independent.
+If you skip the optional steps, the agent still works — it falls back to live
+schema introspection (`scripts/get_schema.py`) and the AI's general knowledge.
 
----
+## Two execution paths — direct or Redash (auto-detected)
 
-## Optional demo sandbox
+| Path | When to use | Skill | Script |
+|---|---|---|---|
+| **Direct psycopg2** | DB host is reachable from the agent's environment | `execute-sql` | `scripts/run_sql.py` |
+| **Redash API** | DB is firewalled / governance requires Redash audit logs | `execute-sql-redash` | `scripts/run_sql_redash.py` |
 
-For evaluators who want a working DB out of the box:
+Configure Path B by setting these in `.env`:
 
-```bash
-docker compose up -d              # Postgres 16 on port 5433
-python ingest.py                  # Loads /data CSVs (or use data_synth/)
-# Now .env points at the sandbox; skills work immediately.
+```env
+REDASH_URL=https://redash.your-org.com
+REDASH_API_KEY=<your personal API key>
+REDASH_DATA_SOURCE_ID=<numeric id of the Postgres data source>
 ```
 
-The sandbox has 1,000 employees · 6,000 calls · 3,500 meetings · 2,000 sales
-spread over 90 days, with referentially-consistent foreign keys.
+If both `REDASH_URL` and `REDASH_API_KEY` are present, `demo/runner.py`
+**auto-switches** to the Redash path. The two scripts share an identical
+JSON output contract, so no other file changes are needed.
 
 ---
 
 ## Safety model (defense in depth)
 
-Every layer is enforced by `scripts/run_sql.py` — the AI can't bypass it
+Every layer is enforced inside `scripts/run_sql.py` — the AI cannot bypass it
 because it's the only path to the database.
 
 | Layer | Mechanism |
@@ -190,47 +196,45 @@ because it's the only path to the database.
 | Connection | `SET TRANSACTION READ ONLY` on every query |
 | Connection | `SET LOCAL statement_timeout = 5000` (5-second kill) |
 | Connection | Hard cap `LIMIT 500` via wrapping subquery |
-| (Optional) DB role | `analyst_ro` with `pg_read_all_data` + `default_transaction_read_only = on` |
-
-A write attempt has to pass all of those. It can't.
 
 ---
 
 ## Why "skills-first" matters
 
-Traditional NL-to-SQL agents are 1,000+ lines of orchestration code with a
-prompt or two glued in. Hard to read, hard to port, hard to trust.
+Most NL-to-SQL agents are 1,000+ lines of Python orchestrating prompts.
+Hard to read, hard to port, hard to trust.
 
-This repo flips that: the **system is the prompts**. 7 short Markdown files
-that any AI can follow. Total executable code is ~150 lines across 3 scripts,
-all under 60 lines each. A judge can:
+This submission flips that:
 
-- **Read the entire system in 10 minutes** (7 skills × 1-2 minutes each)
-- **Audit safety in 30 seconds** (one regex + one connection-level setting)
-- **Verify portability in 2 minutes** (change `.env`, re-ask)
+- **The system IS the prompts.** 7 short Markdown files any AI can follow.
+- **Total executable code:** 3 helper scripts (~150 lines), under 60 lines each.
+- **The test harness** (`demo/`) is ~200 lines of optional glue so non-technical evaluators can verify the skills in a browser — explicitly NOT the graded artifact.
 
-That's the deliverable: a skills package any team can drop into any AI
-assistant to instantly have a production-shaped data analyst.
+A judge can read the entire system in 10 minutes (7 skills × 1-2 min each)
+and audit the safety in 30 seconds.
 
 ---
 
-## Submission contents (PPT / video reference)
+## For the video / PPT
 
-- **`.claude/skills/`** — 7 SKILL.md files (the actual system)
-- **`.claude/agents/data-analyst.agent.md`** — VS Code Copilot custom agent
-- **`CLAUDE.md`** — Claude Code auto-load
-- **`scripts/`** — 3 helper scripts (DB seam only)
-- **`metadata/`** + **`data_dictionary.json`** — domain knowledge (auto-generatable for any DB)
-- **`README.md`** — this file
-- **`legacy/`** — earlier Python-pipeline implementations preserved for reference
+The 60-second demo flow:
+
+1. Show `.claude/skills/` — 7 Markdown files (the system).
+2. Show `scripts/run_sql.py` — 70 lines, the only DB code.
+3. Open browser to the harness, ask "How many verified meets this week?"
+4. Point at the trace: each of the 6 stages fired in order.
+5. Ask a malicious query (`DROP TABLE …`) — show route-question blocking it.
+6. Point at `.env` — change one line, agent works on a totally different DB.
+
+That's the entire pitch: **portable, auditable, plug-and-play.**
 
 ---
 
 ## Stack
 
 - **Postgres** — any version, any host
-- **Python 3.10+** — for the 3 helper scripts
-- **An AI assistant** — Claude Code, VS Code Copilot, Cursor, etc.
+- **Python 3.10+** — for the 3 helper scripts (psycopg2, dotenv, pyyaml)
+- **An AI assistant** — Claude Code, VS Code Copilot, Cursor, etc. (Path A bundles its own LLM client for non-tech demos)
 
-No LangChain. No LangGraph. No MCP server. No FastAPI. No Streamlit. Just
-skills + 3 scripts + your database.
+No LangChain. No LangGraph. No MCP server. No FastAPI. The skills + 3 scripts
++ your database are the entire system.

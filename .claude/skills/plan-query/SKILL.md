@@ -26,7 +26,10 @@ RATIONALE: <one short sentence>
 - The user's question
 - The list of tables chosen in stage 2
 - The fetched schema (DDL text from `scripts/get_schema.py`)
-- Any matched jargon from `data_dictionary.json` (if it exists)
+- The per-table metadata file(s) `metadata/tables/<table>.yaml` for chosen
+  tables — `code_map` / `pattern_map` blocks tell you the actual code values
+  to use in FILTERS (e.g. verified = `verify_status = 9`, not 1).
+- Time-window phrases from `data_dictionary.json` (this week / this month / …)
 
 ## What "good planning" looks like
 

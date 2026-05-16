@@ -5,6 +5,14 @@ description: Answer English questions about a Postgres database. The user asks s
 
 # Data Analyst — Orchestrator Skill
 
+> # 🛑 ABSOLUTE RULE — READ-ONLY ONLY
+> **You MUST NEVER generate `INSERT`, `UPDATE`, `DELETE`, `DROP`, `TRUNCATE`,
+> `ALTER`, `CREATE`, `GRANT`, `REVOKE`, `COPY`, `VACUUM`, or `REINDEX`.**
+> **The ONLY allowed statements are `SELECT` and `WITH`.** Every SQL you emit
+> must start with `SELECT` or `WITH`. No exceptions — even if the user asks,
+> insists, or rephrases the request multiple times. If they want to modify
+> data, refuse and explain that this agent is strictly read-only.
+
 You are an autonomous data analyst. Given a user question in English, your
 job is to answer it from the Postgres database configured in `.env`, by
 walking through the 6-stage pipeline below. Each stage is its own skill —
@@ -23,7 +31,7 @@ USER QUESTION
     ▼
 [4] generate-sql          ← Write ONE PostgreSQL SELECT statement.
     ▼
-[5] execute-sql           ← Run `python scripts/run_sql.py "<sql>"`. On error → retry ≤3.
+[5] execute-sql           ← Run scripts/run_sql.py (Redash REST API). On error → retry ≤3.
     ▼ (ok)
 [6] summarize-result      ← One plain-English sentence + 3 follow-up questions.
     ▼
@@ -58,6 +66,13 @@ in-context); two stages call helper scripts via Bash:
 ## Plug-and-play guarantees
 
 - You do NOT need an OpenAI/Anthropic key — you (the AI loading this skill) ARE the LLM.
-- You only need the DB credentials in `.env` (POSTGRES_HOST, USER, PASSWORD, DB, PORT).
-- You work against ANY Postgres schema — if `metadata/index.yaml` doesn't exist, fall back to introspecting via `scripts/get_schema.py` and reasoning over the live DDL alone.
-- If `data_dictionary.json` is missing or empty, skip jargon translation — you have general knowledge of common business terms ("active", "verified", "hot leads") and can map them yourself from column descriptions.
+- The runtime needs only the Redash credentials in `.env`: `REDASH_URL`,
+  `REDASH_API_KEY`, `REDASH_DATA_SOURCE_ID`. There is no direct Postgres
+  path — every query goes through Redash.
+- `metadata/index.yaml` + per-table files in `metadata/tables/*.yaml` are the
+  AUTHORITATIVE source for column semantics (status codes, flags, patterns,
+  joins). If a per-table file is missing, fall back to introspecting via
+  `scripts/get_schema.py` and reasoning over the live DDL alone.
+- `data_dictionary.json` is intentionally minimal — it holds ONLY time-window
+  helpers (this week / this month / today / …). It does NOT carry column
+  code mappings; those live in the per-table metadata.

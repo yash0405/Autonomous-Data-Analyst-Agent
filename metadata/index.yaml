@@ -10,46 +10,62 @@
 tables:
   - name: employee
     file: tables/employee.yaml
-    grain: one row per employee
-    description: Master roster of employees — identity, role, department, manager, joining/leaving dates.
-    answers: "Who works here, in what role, under whom, when did they join/leave."
-    keywords: [employee, staff, rep, salesperson, manager, headcount, joining, attrition, designation, department, vertical, hierarchy, reports to]
+    grain: one row per Indiamart employee
+    description: Master roster of Indiamart employees — identity, role, department, manager, joining/leaving dates.
+    answers: "Who works at Indiamart, in what role, under whom, when did they join/leave."
+    keywords: [employee, staff, rep, salesperson, executive, manager, headcount, joining, attrition, designation, department, vertical, hierarchy, reports to, NSD, CSD]
+    critical_codes:
+      working: "-1=working, 0=not working (inverted from the usual 1/0)"
 
   - name: iil_vertical
     file: tables/iil_vertical.yaml
     grain: one row per business vertical
-    description: Lookup/master of business verticals (lines of business) and their heads.
-    answers: "What verticals exist, who heads them, parent group."
-    keywords: [vertical, business unit, BU, business line, HOD, vertical head, group]
+    description: Maps vertical ID to vertical name and active/inactive flag; also holds the vertical head.
+    answers: "What verticals exist, what are they called, are they active, who heads them."
+    keywords: [vertical, business unit, BU, business line, HOD, vertical head, group, active vertical]
 
   - name: sts_dsr_call
     file: tables/sts_dsr_call.yaml
-    grain: one call attempt by one employee to one company
-    description: Daily Sales Report of customer calls — disposition, duration, follow-up, manager review.
-    answers: "Who called which prospect, when, outcome, next step, manager-prospect rating."
-    keywords: [call, calls, dialled, dialed, calling, disposition, call result, talk time, call duration, prospect, hot lead, warm lead, cold lead, decision flag, manager review, appointment scheduled, telephony]
+    grain: one call-disposition update by one user on one GLID
+    description: All records created when any user updates a call disposition on a GLID via weberp/MERP/teledashboards. Disposition code lives in bl_call_result → JOIN iil_module_disposition for description.
+    answers: "Who marked what disposition on which GLID, through which platform, when."
+    keywords: [call, calls, dialled, calling, disposition, call disposition, GLID, hot lead, warm lead, cold lead, manager review, telephony, MERP, weberp, teledashboard, voice bot, winback]
+    critical_codes:
+      "updateed_through (LIKE patterns)": "'%MERP%'=NSD MERP app, 'SALES VOICE AGENT'=NSD voice bot, '%Winback%'=Winback dashboard, '%weberp-tele%'=NSD L1 ERP/Teledashboard"
 
   - name: sts_dsr_meeting
     file: tables/sts_dsr_meeting.yaml
-    grain: one meeting by one employee with one company on one date
-    description: Daily Sales Report of meetings (in-person/virtual) — attendees, verification, outcome.
-    answers: "Which meetings happened, joint or solo, verified by manager, virtual duration, mode."
-    keywords: [meeting, meet, appointment, visit, verified meet, approved meet, joint visit, with manager, virtual meeting, video meet, signoff, meeting result, meeting verified]
+    grain: one meeting by one employee with one company
+    description: Records created when a CSD executive updates a meeting on MERP; also stores video meetings by users across ALL verticals.
+    answers: "Which CSD/video meetings happened, mode (in-person/virtual), participants, duration, verified or not."
+    keywords: [meeting, meet, appointment, visit, verified meet, approved meet, joint visit, virtual meeting, video meet, signoff, meeting result, CSD, video conference]
+    critical_codes:
+      sts_dsr_meeting_verify_status: "9=verified, anything else=unverified"
 
   - name: sts_dsr_sales
     file: tables/sts_dsr_sales.yaml
-    grain: one sale entry by one employee for one company
-    description: Daily Sales Report of closed/in-progress deals — price, approval chain (BM/RM/ZM), prospect status.
-    answers: "What deals closed, by whom, value, approval stage, hot/warm/cold per BM, rejection reason."
-    keywords: [sale, sales, deal, revenue, closed, price, amount, ticket size, approval, approved, rejected, BM, RM, ZM, business manager, regional manager, zonal manager, hot prospect, proforma, receipt, brochure, products, app install]
+    grain: one NSD meeting/maturity update on MERP
+    description: Records created when an NSD executive updates a meeting on MERP. Captures meeting type (fresh/follow-up) and outcome (not met / WIP / warm / hot / cold / maturity). Maturity = closed deal.
+    answers: "What NSD meetings/maturities were logged, by whom, value, outcome, approval chain (BM/RM/ZM)."
+    keywords: [sale, sales, deal, NSD meeting, fresh meeting, follow up meeting, maturity, matured, closed deal, revenue, price, ticket size, approval, hot meeting, warm, cold meeting, not met, WIP, BM, RM, ZM, business manager, regional manager, zonal manager, MERP, pay.im, auto maturity]
+    critical_codes:
+      sts_dsr_sales_type: "1=Fresh meeting, 2=Follow up meeting"
+      sts_dsr_sales_status: "1=Maturity, 2=Warm, 3=Not met, 7=WIP Meeting, 8=Hot/Interested, 9=Cold meeting"
+      "updateed_through (LIKE patterns)": "'MERP-M%'=meeting via MERP, 'MERP-S%'=maturity via MERP, 'Auto-maturity%'=auto-matured via pay.im"
 
 # ----------------------------------------------------------------------------
 # Notes for the Planner:
+# - This is Indiamart data. NSD = New Sales Department (acquires new clients);
+#   CSD = Client Servicing Department (handles existing clients).
 # - All *_date / *_entrydate columns are stored as TEXT in "DD/MM/YY HH:MM"
 #   format. Cast before any date arithmetic.
-# - Columns ending in _status, _flag, _result, _decision_flag, _verify_status,
-#   _approval_status, _prospect_status are coded integers — see the
-#   corresponding `code_maps` (loaded separately) for human-readable values.
-# - The three sts_dsr_* tables share fk_sts_company_id (company) and are
-#   typically linked to employee via the *_by columns.
+# - Status-code columns: see `critical_codes` above for the most common
+#   ones; the per-table file carries the full `code_map` and `pattern_map`
+#   entries with SQL hints.
+# - `updateed_through` is a TEXT column carrying STRING PATTERNS (not pure
+#   integer codes). Use LIKE, not equality.
+# - bl_call_result on sts_dsr_call resolves via iil_module_disposition
+#   (a separate master table, not yet documented here).
+# - The three sts_dsr_* tables share fk_sts_company_id (a GLID) and link
+#   to employee via the *_by columns.
 # ----------------------------------------------------------------------------

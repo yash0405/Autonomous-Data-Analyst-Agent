@@ -1,8 +1,9 @@
 table: employee
 description: |
-  Master roster of employees in the organization. Each row represents one
-  employee with their identity, role, department, manager, and lifecycle dates.
-business_purpose: Answers "who works/worked here, in what role, under whom, and when did they join or leave."
+  Stores details of employees who have been employed by Indiamart. Each row
+  represents one employee with their identity, role, department, manager,
+  and lifecycle dates.
+business_purpose: Answers "who works/worked at Indiamart, in what role, under whom, and when did they join or leave."
 grain: one row per employee (one person on the payroll)
 estimated_rows: ~1000
 primary_key: employeeid
@@ -42,23 +43,27 @@ columns:
     is_status_code: false
     needs_mapping: false
   - name: joiningdate
-    type: TEXT
-    description: Date the employee joined; stored as TEXT in "DD/MM/YY HH:MM" format — needs casting for date math.
+    type: TIMESTAMP
+    description: Date the employee joined.
     jargon_aliases: ["joining date", "date of joining", "DOJ", "start date", "hire date"]
     is_status_code: false
     needs_mapping: false
   - name: dateleft
-    type: TEXT
-    description: Date the employee left the company; TEXT "DD/MM/YY HH:MM" — needs casting. Null/empty if still active.
+    type: TIMESTAMP
+    description: Date the employee left the company. Null/empty if still active.
     jargon_aliases: ["date left", "exit date", "leaving date", "last working day", "LWD", "termination date"]
     is_status_code: false
     needs_mapping: false
   - name: working
     type: INTEGER
-    description: Flag indicating whether the employee is currently active.
-    jargon_aliases: ["active", "is working", "still working", "current employee", "active flag"]
+    description: Whether the employee is currently active. NOTE the inversion — active is -1, inactive is 0.
+    jargon_aliases: ["active", "is working", "still working", "current employee", "active flag", "ex employee", "left", "exited"]
     is_status_code: true
     needs_mapping: true
+    code_map:
+      -1: "Working (active employee)"
+      0: "Not working (left / inactive)"
+    sql_hint: "For active employees: WHERE working = -1. For ex-employees: WHERE working = 0."
   - name: prefrence
     type: TEXT
     description: Preference attribute for the employee (purpose unclear from name).
@@ -162,8 +167,8 @@ columns:
     is_status_code: false
     needs_mapping: false
   - name: employee_mod_date
-    type: TEXT
-    description: When the employee record was last modified; TEXT "DD/MM/YY HH:MM" — needs casting.
+    type: TIMESTAMP
+    description: When the employee record was last modified.
     jargon_aliases: ["modified date", "last modified", "updated on"]
     is_status_code: false
     needs_mapping: false
@@ -198,8 +203,8 @@ columns:
     is_status_code: false
     needs_mapping: false
   - name: employee_updated_date
-    type: TEXT
-    description: Last update timestamp; TEXT "DD/MM/YY HH:MM" — needs casting.
+    type: TIMESTAMP
+    description: Last update timestamp.
     jargon_aliases: ["updated date", "last update", "modified on"]
     is_status_code: false
     needs_mapping: false
@@ -228,14 +233,14 @@ columns:
     is_status_code: true
     needs_mapping: true
   - name: intern_date_left
-    type: TEXT
-    description: Date when the employee finished their internship; TEXT — needs casting.
+    type: TIMESTAMP
+    description: Date when the employee finished their internship.
     jargon_aliases: ["intern exit date", "internship end date"]
     is_status_code: false
     needs_mapping: false
   - name: intern_joining_date
-    type: TEXT
-    description: Date the employee started as an intern; TEXT — needs casting.
+    type: TIMESTAMP
+    description: Date the employee started as an intern.
     jargon_aliases: ["intern start date", "internship joining date"]
     is_status_code: false
     needs_mapping: false

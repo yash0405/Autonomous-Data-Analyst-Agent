@@ -1,10 +1,11 @@
 table: sts_dsr_sales
 description: |
-  Daily Sales Report log of sales/deal entries. Each row represents one sale
-  or deal logged by an employee for a company, including price, approval, and
-  manager-prospect status.
-business_purpose: Answers "what deals were closed, by whom, at what price, and through what approval stage."
-grain: one row per sale entry (one employee, one company, one transaction)
+  Records created when an NSD (New Sales Department) executive updates a
+  meeting on the MERP mobile app. Despite the "sales" name, rows here
+  represent NSD field meetings and their outcomes (including maturities /
+  closures). Each row is one such update by one executive for one company.
+business_purpose: Answers "what NSD meetings/maturities were logged on MERP, by whom, at what value, with what outcome (hot/warm/cold/WIP/not met/maturity), and through what approval stage."
+grain: one row per NSD meeting/maturity update logged on MERP (one executive, one company, one transaction)
 estimated_rows: ~1000
 primary_key: sts_dsr_sales_id
 foreign_keys:
@@ -70,23 +71,26 @@ columns:
     is_status_code: false
     needs_mapping: false
   - name: sts_dsr_sales_entrydate
-    type: TEXT
-    description: When the sale entry was logged; TEXT "DD/MM/YY HH:MM" — needs casting.
+    type: TIMESTAMP
+    description: When the sale entry was logged.
     jargon_aliases: ["entry date", "logged date", "sale logged on"]
     is_status_code: false
     needs_mapping: false
   - name: sts_dsr_sales_date
-    type: TEXT
-    description: Actual sale date; TEXT — needs casting.
+    type: TIMESTAMP
+    description: Actual sale date.
     jargon_aliases: ["sale date", "date of sale", "deal date", "closing date"]
     is_status_code: false
     needs_mapping: false
   - name: sts_dsr_sales_type
     type: INTEGER
-    description: Coded type of sale (new/renewal/upgrade).
-    jargon_aliases: ["sale type", "deal type", "type of sale"]
+    description: Coded type of the meeting captured by the NSD executive.
+    jargon_aliases: ["sale type", "deal type", "type of sale", "meeting type", "fresh meeting", "follow up meeting"]
     is_status_code: true
     needs_mapping: true
+    code_map:
+      1: "Fresh meeting"
+      2: "Follow up meeting"
   - name: sts_dsr_sales_source
     type: INTEGER
     description: Coded source/origin of the sale lead.
@@ -119,10 +123,17 @@ columns:
     needs_mapping: false
   - name: sts_dsr_sales_status
     type: INTEGER
-    description: Coded current status of the sale (pending/closed/cancelled).
-    jargon_aliases: ["sale status", "deal status", "sales state"]
+    description: Coded outcome/status of the NSD meeting. "Maturity" means the deal closed/matured.
+    jargon_aliases: ["sale status", "deal status", "sales state", "meeting outcome", "not met", "WIP meeting", "work in progress", "maturity", "warm", "hot meeting", "interested", "cold meeting", "hot prospect"]
     is_status_code: true
     needs_mapping: true
+    code_map:
+      1: "Maturity"           # deal closed / matured
+      2: "Warm"
+      3: "Not met"
+      7: "WIP Meeting"         # work in progress
+      8: "Hot meeting / Interested"
+      9: "Cold meeting"
   - name: sts_dsr_sales_meetingwith
     type: INTEGER
     description: Identifier of the contact person at the company.
@@ -160,14 +171,14 @@ columns:
     is_status_code: false
     needs_mapping: false
   - name: mgr_status_changed_date
-    type: TEXT
-    description: When the manager status was last changed; TEXT — needs casting.
+    type: TIMESTAMP
+    description: When the manager status was last changed.
     jargon_aliases: ["status changed date", "manager status date"]
     is_status_code: false
     needs_mapping: false
   - name: sts_sales_mgr_lead_date
-    type: TEXT
-    description: Date the manager flagged this as a lead; TEXT — needs casting.
+    type: TIMESTAMP
+    description: Date the manager flagged this as a lead.
     jargon_aliases: ["mgr lead date", "manager lead date"]
     is_status_code: false
     needs_mapping: false
@@ -238,8 +249,8 @@ columns:
     is_status_code: false
     needs_mapping: false
   - name: dsr_entrydate_nsd_report
-    type: TEXT
-    description: NSD-report-specific entry date snapshot; TEXT — needs casting.
+    type: TIMESTAMP
+    description: NSD-report-specific entry date snapshot.
     jargon_aliases: ["NSD entry date", "NSD report date"]
     is_status_code: false
     needs_mapping: false
@@ -286,8 +297,8 @@ columns:
     is_status_code: false
     needs_mapping: false
   - name: hot_approved_by_bm_date
-    type: TEXT
-    description: Date BM approved deal as hot; TEXT — needs casting.
+    type: TIMESTAMP
+    description: Date BM approved deal as hot.
     jargon_aliases: ["hot approved date", "BM approval date"]
     is_status_code: false
     needs_mapping: false
@@ -298,17 +309,21 @@ columns:
     is_status_code: false
     needs_mapping: false
   - name: bm_status_changed_date
-    type: TEXT
-    description: When BM status was last changed; TEXT — needs casting.
+    type: TIMESTAMP
+    description: When BM status was last changed.
     jargon_aliases: ["BM status changed date"]
     is_status_code: false
     needs_mapping: false
   - name: updateed_through
-    type: INTEGER
-    description: Coded channel through which the sale was updated.
-    jargon_aliases: ["update channel", "logged via", "update source"]
-    is_status_code: true
-    needs_mapping: true
+    type: TEXT
+    description: Channel through which the row was updated. Stored as a string pattern, not a pure code — use LIKE to filter.
+    jargon_aliases: ["update channel", "logged via", "update source", "MERP", "auto maturity", "pay.im"]
+    is_status_code: false
+    needs_mapping: false
+    pattern_map:
+      "MERP-M%": "Meeting done through MERP App"
+      "MERP-S%": "Maturity done through MERP App"
+      "Auto-maturity%": "Payment done from pay.im page (auto-matured)"
   - name: fk_custtype_id
     type: INTEGER
     description: Foreign key to the customer-type master.
@@ -334,8 +349,8 @@ columns:
     is_status_code: true
     needs_mapping: true
   - name: sts_dsr_sales_approval_date
-    type: TEXT
-    description: When the sale was approved; TEXT — needs casting.
+    type: TIMESTAMP
+    description: When the sale was approved.
     jargon_aliases: ["approval date", "approved on", "sale approved date"]
     is_status_code: false
     needs_mapping: false
@@ -352,8 +367,8 @@ columns:
     is_status_code: false
     needs_mapping: false
   - name: app_installed_date
-    type: TEXT
-    description: Date the customer installed the app; TEXT — needs casting.
+    type: TIMESTAMP
+    description: Date the customer installed the app.
     jargon_aliases: ["app install date", "app installed on"]
     is_status_code: false
     needs_mapping: false
@@ -364,8 +379,8 @@ columns:
     is_status_code: true
     needs_mapping: true
   - name: brochure_collected_date
-    type: TEXT
-    description: Date the brochure was collected from customer; TEXT — needs casting.
+    type: TIMESTAMP
+    description: Date the brochure was collected from customer.
     jargon_aliases: ["brochure date", "brochure collected on"]
     is_status_code: false
     needs_mapping: false
@@ -382,8 +397,8 @@ columns:
     is_status_code: true
     needs_mapping: true
   - name: product_approved_date
-    type: TEXT
-    description: When the customer's products were approved; TEXT — needs casting.
+    type: TIMESTAMP
+    description: When the customer's products were approved.
     jargon_aliases: ["product approval date", "products approved on"]
     is_status_code: false
     needs_mapping: false
@@ -412,8 +427,8 @@ columns:
     is_status_code: false
     needs_mapping: false
   - name: sts_dsr_sales_mod_date
-    type: TEXT
-    description: Last modification timestamp of the sale; TEXT — needs casting.
+    type: TIMESTAMP
+    description: Last modification timestamp of the sale.
     jargon_aliases: ["modified date", "last updated"]
     is_status_code: false
     needs_mapping: false
@@ -454,8 +469,8 @@ columns:
     is_status_code: false
     needs_mapping: false
   - name: sts_dsr_sales_end_date
-    type: TEXT
-    description: End/expiry date of the sold subscription/contract; TEXT — needs casting.
+    type: TIMESTAMP
+    description: End/expiry date of the sold subscription/contract.
     jargon_aliases: ["end date", "contract end", "subscription end", "validity end"]
     is_status_code: false
     needs_mapping: false
