@@ -7,8 +7,8 @@ requests==2.32.3            # for scripts/run_sql.py (Redash REST API — the on
 openai==1.59.5
 streamlit==1.41.1
 pandas==2.2.3
+plotly==5.24.1                # charts for the Visualize button (Stage 7)
 
-# Optional dev-only: bootstrap_metadata.py + the bundled CSV ingest path (ingest.py)
-# Uncomment if you need to re-ingest CSVs into a local Postgres for offline work.
+# Optional dev-only: bootstrap_metadata.py (introspects any new DB to write metadata files)
+# Uncomment if you plan to run bootstrap_metadata.py against a new Postgres.
 # psycopg2-binary==2.9.10
-# SQLAlchemy==2.0.36

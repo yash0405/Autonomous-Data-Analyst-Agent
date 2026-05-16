@@ -54,19 +54,55 @@ def _load_skills_as_prompt() -> str:
     return "\n\n".join(parts)
 
 
-def _load_metadata_as_prompt() -> str:
-    """Inline metadata/index.yaml + every metadata/tables/*.yaml so the LLM
-    has authoritative code maps without needing Bash to read them. These
-    files are the SINGLE source of truth for column codes / patterns / FKs.
+def _load_metadata_as_prompt(question: str = "") -> str:
+    """Always include metadata/index.yaml (small, ~6KB). Per-table files are
+    loaded only when the table name OR one of its index `keywords` appears in
+    the question — keeps the system prompt within the model's 32K window.
+
+    The skills' `select-tables` stage describes this exact policy.
     """
     parts: list[str] = []
     idx = ROOT / "metadata" / "index.yaml"
     if idx.exists():
         parts.append(f"# metadata/index.yaml\n{idx.read_text()}")
+
     tables_dir = ROOT / "metadata" / "tables"
-    if tables_dir.exists():
+    if not tables_dir.exists():
+        return "\n\n".join(parts)
+
+    q = (question or "").lower()
+    # Cheap keyword index: for each per-table file, read the index entry
+    # and decide if the question references it.
+    idx_text = idx.read_text() if idx.exists() else ""
+    # Build a {table_name: keywords-blob} map from the index.
+    blocks = re.split(r'^\s+- name:\s+', idx_text, flags=re.MULTILINE)
+    name_to_blob: dict[str, str] = {}
+    for b in blocks[1:]:
+        name = b.splitlines()[0].strip()
+        name_to_blob[name] = b.lower()
+
+    selected: list[Path] = []
+    for f in sorted(tables_dir.glob("*.yaml")):
+        tname = f.stem
+        blob = name_to_blob.get(tname, "")
+        # Pull keyword tokens out of the index block (anything between [...] after `keywords:`)
+        kw_match = re.search(r'keywords:\s*\[([^\]]*)\]', blob)
+        keywords: list[str] = []
+        if kw_match:
+            keywords = [t.strip().strip('"\'').lower() for t in kw_match.group(1).split(',')]
+        hit = (tname.lower() in q) or any(kw and kw in q for kw in keywords)
+        if hit or not q:  # if no question (CLI debug), include everything
+            selected.append(f)
+
+    # Fallback: if NOTHING matched (unusual question phrasing), include the
+    # two transactional fact tables — they answer the broad majority of asks.
+    if q and not selected:
         for f in sorted(tables_dir.glob("*.yaml")):
-            parts.append(f"# metadata/tables/{f.name}\n{f.read_text()}")
+            if f.stem in ("sts_dsr_sales", "sts_dsr_meeting"):
+                selected.append(f)
+
+    for f in selected:
+        parts.append(f"# metadata/tables/{f.name}\n{f.read_text()}")
     return "\n\n".join(parts)
 
 
@@ -109,18 +145,46 @@ def _run_sql(sql: str) -> dict:
         return {"ok": False, "error": (r.stderr or r.stdout)[:300], "rows": [], "columns": []}
 
 
+def _documented_tables() -> list[str]:
+    """Read the table names from metadata/index.yaml to scope schema fetch.
+
+    Avoids dumping the full 130+ tables in the Redash data source (which
+    blows past the model's context window).
+    """
+    idx = ROOT / "metadata" / "index.yaml"
+    if not idx.exists():
+        return []
+    names: list[str] = []
+    for line in idx.read_text().splitlines():
+        m = re.match(r'^\s+-\s+name:\s+(\S+)\s*$', line)
+        if m:
+            names.append(m.group(1))
+    return names
+
+
 def _get_schema() -> str:
-    r = subprocess.run([sys.executable, str(ROOT / "scripts" / "get_schema.py")],
-                       capture_output=True, text=True, timeout=15)
+    tables = _documented_tables()
+    cmd = [sys.executable, str(ROOT / "scripts" / "get_schema.py"), *tables]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
     return r.stdout
 
 
-def answer(question: str) -> dict[str, Any]:
-    """Run the 6-stage skill pipeline. Returns {explanation, sql, rows, columns, attempts, error, trace}."""
+def answer(question: str, on_stage=None) -> dict[str, Any]:
+    """Run the 6-stage skill pipeline. Returns {explanation, sql, rows, columns, attempts, error, trace}.
+
+    on_stage: optional callable(stage: str, msg: str) invoked at each pipeline stage for live UI updates.
+    """
+    def _notify(stage: str, msg: str = "") -> None:
+        if on_stage:
+            try:
+                on_stage(stage, msg)
+            except Exception:
+                pass
+
     trace: list[str] = []
     system = (
         _load_skills_as_prompt()
-        + "\n\n" + _load_metadata_as_prompt()
+        + "\n\n" + _load_metadata_as_prompt(question)
         + "\n\n" + _load_dictionary_as_prompt()
         + "\n\n# Live database schema\n" + _get_schema()
     )
@@ -137,6 +201,10 @@ def answer(question: str) -> dict[str, Any]:
 
     sql, error, exec_res = "", None, None
     for attempt in range(1, MAX_HEAL_ATTEMPTS + 1):
+        if attempt == 1:
+            _notify("route → generate-sql", "Routing question, selecting tables, planning, and writing SQL…")
+        else:
+            _notify(f"heal — attempt {attempt}/{MAX_HEAL_ATTEMPTS}", f"SQL failed — rewriting query…")
         raw = _chat(sql_msgs, max_tokens=1024)
         if raw.startswith("BLOCKED:"):
             reason = raw[len("BLOCKED:"):].strip()
@@ -148,6 +216,7 @@ def answer(question: str) -> dict[str, Any]:
             error = "Model returned no parseable SQL"
             trace.append(f"❌ {error}")
             continue
+        _notify("execute-sql", "Running query against Redash…")
         exec_res = _run_sql(sql)
         if exec_res["ok"]:
             trace.append(f"✅ {exec_res['row_count']} row(s)")
@@ -165,7 +234,7 @@ def answer(question: str) -> dict[str, Any]:
         return {"explanation": f"Could not answer after {attempt} attempts. Last error: {(error or '')[:200]}",
                 "sql": sql, "rows": [], "columns": [], "attempts": attempt, "error": error, "trace": trace, "blocked": False}
 
-    # Stage 6 — summarize-result
+    _notify("summarize-result", "Generating natural-language answer…")
     summary_raw = _chat([
         {"role": "system", "content": system},
         {"role": "user", "content": (
@@ -180,6 +249,50 @@ def answer(question: str) -> dict[str, Any]:
     return {"explanation": explanation, "sql": sql, "rows": exec_res["rows"],
             "columns": exec_res["columns"], "row_count": exec_res["row_count"],
             "attempts": attempt, "error": None, "trace": trace, "blocked": False}
+
+
+def visualize(question: str, sql: str, rows: list[dict], columns: list[str]) -> dict[str, Any]:
+    """Stage 7 (on-demand) — invokes the visualize-result skill.
+
+    Returns the chart spec JSON described by .claude/skills/visualize-result/SKILL.md.
+    The caller (demo/app.py) renders the chart from that spec.
+    """
+    if not rows:
+        return {"chart_type": "table", "x": None, "y": None, "color": None,
+                "orientation": "v", "title": "No data", "insight": "No rows to visualize."}
+
+    # Skills + the visualize-result skill specifically are the system prompt.
+    system = _load_skills_as_prompt()
+
+    sample = json.dumps({"columns": columns, "rows": rows[:50], "row_count": len(rows)}, default=str)
+    user_msg = (
+        f"# Original question\n{question}\n\n"
+        f"# SQL used\n{sql}\n\n"
+        f"# Result (sample, up to 50 rows)\n{sample}\n\n"
+        "Follow the visualize-result skill. Output ONLY the single JSON object — "
+        "chart_type / x / y / color / orientation / title / insight. No commentary."
+    )
+    raw = _chat([{"role": "system", "content": system},
+                 {"role": "user", "content": user_msg}], max_tokens=400)
+
+    # Tolerant JSON parse — strip fences, find first {...} block
+    m = re.search(r"\{.*\}", raw, re.DOTALL)
+    text = m.group(0) if m else raw
+    try:
+        spec = json.loads(text)
+    except json.JSONDecodeError:
+        spec = {}
+
+    # Backfill defaults so the UI never crashes on malformed output
+    return {
+        "chart_type": spec.get("chart_type", "table"),
+        "x": spec.get("x"),
+        "y": spec.get("y"),
+        "color": spec.get("color"),
+        "orientation": spec.get("orientation", "v"),
+        "title": spec.get("title", question[:60]),
+        "insight": spec.get("insight", ""),
+    }
 
 
 if __name__ == "__main__":

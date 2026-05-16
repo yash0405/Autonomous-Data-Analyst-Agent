@@ -20,9 +20,13 @@ tables:
   - name: iil_vertical
     file: tables/iil_vertical.yaml
     grain: one row per business vertical
-    description: Maps vertical ID to vertical name and active/inactive flag; also holds the vertical head.
-    answers: "What verticals exist, what are they called, are they active, who heads them."
-    keywords: [vertical, business unit, BU, business line, HOD, vertical head, group, active vertical]
+    description: Maps vertical ID to vertical name and active/inactive flag; also holds the vertical head AND the business-canonical "normal_name" used to group sub-verticals (e.g. 15 sub-verticals roll up to "NSD Tele").
+    answers: "What verticals exist, what are they called, are they active, who heads them, which 'normal name' family they belong to."
+    keywords: [vertical, business unit, BU, business line, HOD, vertical head, group, active vertical, normal name, NSD Tele, NSD FSF, CSD, KCD, GCD, PCD, NPD, NSD, Tele monthly, Tele Annual, Winback, Marketplace, Enterprise Solutions, Medium Enterprise, Digital Marketing, Corporate, Customer Operations, Annual Welcome, DHL, HelloTravel, Tolexo, Business Intelligence, NSD Field Ambassador, Alternate Channel]
+    critical_codes:
+      status: "-1=Active vertical, 0=Inactive vertical (inverted, same convention as employee.working)"
+      "normal_name (business grouping)": "NOT a DB column — it's a roll-up name in the metadata. Use `normal_name_groups` in the per-table file to convert 'NSD Tele' / 'NSD FSF' / 'CSD' etc. into an IN-list of fk_iil_vertical_id values."
+      "rows to exclude": "id=7 (name is NULL) and id=32 (name='test')."
 
   - name: sts_dsr_call
     file: tables/sts_dsr_call.yaml
@@ -36,18 +40,19 @@ tables:
   - name: sts_dsr_meeting
     file: tables/sts_dsr_meeting.yaml
     grain: one meeting by one employee with one company
-    description: Records created when a CSD executive updates a meeting on MERP; also stores video meetings by users across ALL verticals.
+    description: Records created when a CSD executive updates a meeting on MERP; also stores video meetings by users across ALL verticals. This table is for **logistics of the meeting itself** (verified yes/no, virtual/in-person, duration, participants) — NOT for prospect temperature.
     answers: "Which CSD/video meetings happened, mode (in-person/virtual), participants, duration, verified or not."
-    keywords: [meeting, meet, appointment, visit, verified meet, approved meet, joint visit, virtual meeting, video meet, signoff, meeting result, CSD, video conference]
+    keywords: [verified meeting, verified meet, approved meet, joint visit, virtual meeting, video meet, video conference, online meeting, signoff, meeting mode, meeting duration, participants, CSD meeting]
+    disambiguation: "DO NOT use this table for 'hot/warm/cold meeting' or 'maturity / not met / WIP'. Those are NSD meeting OUTCOMES — they live in sts_dsr_sales.sts_dsr_sales_status."
     critical_codes:
       sts_dsr_meeting_verify_status: "9=verified, anything else=unverified"
 
   - name: sts_dsr_sales
     file: tables/sts_dsr_sales.yaml
     grain: one NSD meeting/maturity update on MERP
-    description: Records created when an NSD executive updates a meeting on MERP. Captures meeting type (fresh/follow-up) and outcome (not met / WIP / warm / hot / cold / maturity). Maturity = closed deal.
-    answers: "What NSD meetings/maturities were logged, by whom, value, outcome, approval chain (BM/RM/ZM)."
-    keywords: [sale, sales, deal, NSD meeting, fresh meeting, follow up meeting, maturity, matured, closed deal, revenue, price, ticket size, approval, hot meeting, warm, cold meeting, not met, WIP, BM, RM, ZM, business manager, regional manager, zonal manager, MERP, pay.im, auto maturity]
+    description: Records created when an NSD executive updates a meeting on MERP. Captures meeting type (fresh/follow-up) and outcome (not met / WIP / warm / hot / cold / maturity). Maturity = closed deal. **This is the right table for any question about prospect temperature / meeting outcome / closed deal value.**
+    answers: "What NSD meetings/maturities were logged, by whom, value, outcome (hot/warm/cold/WIP/not met/maturity), approval chain (BM/RM/ZM)."
+    keywords: [sale, sales, deal, NSD meeting, fresh meeting, follow up meeting, maturity, matured, closed deal, revenue, price, ticket size, approval, hot meeting, hot meetings, warm meeting, warm meetings, cold meeting, cold meetings, hot, warm, cold, not met, WIP, prospect, lead temperature, meeting outcome, BM, RM, ZM, business manager, regional manager, zonal manager, MERP, pay.im, auto maturity]
     critical_codes:
       sts_dsr_sales_type: "1=Fresh meeting, 2=Follow up meeting"
       sts_dsr_sales_status: "1=Maturity, 2=Warm, 3=Not met, 7=WIP Meeting, 8=Hot/Interested, 9=Cold meeting"

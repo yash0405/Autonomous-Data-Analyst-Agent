@@ -18,6 +18,14 @@ Every query is executed through the **Redash REST API** — credentials live
 in `.env` (`REDASH_URL`, `REDASH_API_KEY`, `REDASH_DATA_SOURCE_ID`). There
 is no direct Postgres connection.
 
+## Setting up the agent on a NEW database
+
+If the user is pointing the analyst at a database that doesn't have
+`metadata/index.yaml` yet (or asks to "generate metadata", "document the
+tables", "set up the analyst for this DB"), invoke the **`generate-metadata`**
+skill first. It interactively interviews the user, samples rows from each
+chosen table, and writes the metadata pack the rest of the pipeline consumes.
+
 ## How to answer data questions
 
 1. Invoke the `data-analyst` skill (it's the orchestrator).

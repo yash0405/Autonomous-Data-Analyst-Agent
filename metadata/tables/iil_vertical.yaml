@@ -35,10 +35,14 @@ columns:
     needs_mapping: false
   - name: status
     type: INTEGER
-    description: Active/inactive status of the vertical record.
-    jargon_aliases: ["status", "active", "is active", "live"]
+    description: Whether the vertical is currently active. NOTE the inversion — active is -1, inactive is 0 (same convention as employee.working).
+    jargon_aliases: ["status", "active", "is active", "live", "inactive", "dead vertical", "running vertical"]
     is_status_code: true
     needs_mapping: true
+    code_map:
+      -1: "Active vertical"
+      0: "Inactive vertical"
+    sql_hint: "Active verticals: WHERE status = -1. Inactive verticals: WHERE status = 0. NEVER use status = 1."
   - name: group_id
     type: INTEGER
     description: Group identifier the vertical belongs to.
@@ -56,9 +60,123 @@ common_user_questions:
   - "Which vertical does employee EMP456 belong to?"   # join employee
   - "Who is the head of the 'Enterprise' vertical?"
   - "How many meetings happened in each vertical last month?"   # join sts_dsr_meeting via employee
-  - "Group verticals by their parent vertical-group and count them."
-  - "Show me total sales value by vertical."   # join sts_dsr_sales
+  - "Show me total sales/maturity by vertical (grouped by normal name)."
+  - "How many meetings done by NSD Tele last week?"   # uses normal_name_groups['NSD Tele']
+  - "Compare NSD FSF vs NSD Tele on hot meetings this month."   # uses normal_name_groups
 join_recipes:
   - "To name an employee's vertical: JOIN iil_vertical v ON v.iil_vertical_id = e.fk_iil_vertical_id."
   - "To get sales by vertical: JOIN sts_dsr_sales s ON s.fk_iil_vertical_id = v.iil_vertical_id."
   - "To get the vertical head's name: JOIN employee h ON h.employeeid = v.iil_vertical_hod_id."
+
+# ─── Known values (the iil_vertical master, 63 rows) ────────────────────────
+# Source: vertical_names.xlsx. Each row carries the canonical "normal_name"
+# the business uses when referring to a family of related verticals. The
+# `normal_name` is NOT a column in the live DB — it is a business-grouping
+# concept maintained externally. When a user names a vertical informally
+# (e.g. "NSD Tele"), resolve it to the id list under `normal_name_groups`
+# below and filter with `WHERE fk_iil_vertical_id IN (...)`.
+#
+# Garbage rows to ignore in analytics:
+#   - id=7   (vertical_name is NULL — orphan, status=0)
+#   - id=32  (vertical_name="test" — test row, status=0)
+known_values:
+  - {id: 1,  name: "NSD Top Cities - Inhouse FSF",               normal_name: "NSD FSF",                    status: -1}
+  - {id: 2,  name: "CSD",                                        normal_name: "CSD",                        status: -1}
+  - {id: 3,  name: "Initiatives",                                normal_name: "Initiatives",                status: 0}
+  - {id: 4,  name: "Location-Admin",                             normal_name: "Location-Admin",             status: 0}
+  - {id: 5,  name: "Marketplace",                                normal_name: "Marketplace",                status: -1}
+  - {id: 6,  name: "Support",                                    normal_name: "Support",                    status: 0}
+  - {id: 7,  name: null,                                         normal_name: null,                         status: 0}
+  - {id: 9,  name: "Corporate",                                  normal_name: "Corporate",                  status: -1}
+  - {id: 10, name: "KCD",                                        normal_name: "KCD",                        status: -1}
+  - {id: 11, name: "Alternate Channel",                          normal_name: "Alternate Channel",          status: 0}
+  - {id: 12, name: "Customer Operations",                        normal_name: "Customer Operations",        status: -1}
+  - {id: 13, name: "NSD Top Cities - Tele (Regional)",           normal_name: "NSD Tele",                   status: -1}
+  - {id: 14, name: "Tele CSD",                                   normal_name: null,                         status: 0}
+  - {id: 15, name: "10times",                                    normal_name: null,                         status: 0}
+  - {id: 16, name: "HelloTravel",                                normal_name: "HelloTravel",                status: -1}
+  - {id: 17, name: "Tolexo",                                     normal_name: null,                         status: 0}
+  - {id: 18, name: "NPD",                                        normal_name: "NPD",                        status: -1}
+  - {id: 19, name: "Digital Marketing",                          normal_name: "Digital Marketing",          status: -1}
+  - {id: 20, name: "Tele-Annual",                                normal_name: "Tele Annual",                status: 0}
+  - {id: 21, name: "Enterprise Solutions",                       normal_name: "Enterprise Solutions",       status: -1}
+  - {id: 22, name: "Tele-Monthly",                               normal_name: "Tele monthly",               status: -1}
+  - {id: 23, name: "SCD",                                        normal_name: null,                         status: 0}
+  - {id: 24, name: "GCD",                                        normal_name: "GCD",                        status: -1}
+  - {id: 25, name: "PCD",                                        normal_name: "PCD",                        status: -1}
+  - {id: 26, name: "Tele MDC",                                   normal_name: "Tele monthly",               status: -1}
+  - {id: 27, name: "NSD ROI",                                    normal_name: "NSD Tele",                   status: 0}
+  - {id: 28, name: "NSD Registered Supplier & Pre-Sales Support", normal_name: "NSD Tele",                  status: 0}
+  - {id: 29, name: "NSD Inbound Sales 2",                        normal_name: "NSD Tele",                   status: -1}
+  - {id: 30, name: "Tele-BL",                                    normal_name: "Tele-BL",                    status: 0}
+  - {id: 31, name: "NSD Tele Annual-Service",                    normal_name: "NSD Tele",                   status: -1}
+  - {id: 32, name: "test",                                       normal_name: "test",                       status: 0}
+  - {id: 34, name: "Tolexo",                                     normal_name: null,                         status: 0}
+  - {id: 35, name: "Tele-Monthly Welcome [TMW]",                 normal_name: null,                         status: 0}
+  - {id: 36, name: "Tele-Monthly Service [TMS]",                 normal_name: "Tele-Monthly Service [TMS]", status: -1}
+  - {id: 37, name: "Tele-Monthly Vintage [TMV]",                 normal_name: "Tele-Monthly Vintage [TMV]", status: -1}
+  - {id: 38, name: "NSD Tele (Common)",                          normal_name: "NSD Tele",                   status: 0}
+  - {id: 39, name: "Medium Enterprise",                          normal_name: "Medium Enterprise",          status: -1}
+  - {id: 40, name: "Business Intelligence",                      normal_name: "Business Intelligence",      status: -1}
+  - {id: 41, name: "TELE M ME",                                  normal_name: "Tele monthly",               status: -1}
+  - {id: 42, name: "NSD Emerging Markets - Channel FSF",         normal_name: "NSD FSF",                    status: -1}
+  - {id: 43, name: "NSD Field Ambassador",                       normal_name: "NSD Field Ambassador",       status: -1}
+  - {id: 44, name: "NSD",                                        normal_name: "NSD Tele",                   status: -1}
+  - {id: 45, name: "CSD Prime",                                  normal_name: null,                         status: 0}
+  - {id: 46, name: "CSD Value",                                  normal_name: "CSD",                        status: -1}
+  - {id: 47, name: "NSD DSA Tele 2",                             normal_name: null,                         status: 0}
+  - {id: 48, name: "NSD Tele ME",                                normal_name: "NSD Tele",                   status: -1}
+  - {id: 49, name: "NSD Sales Associate (Tele)",                 normal_name: "NSD Tele",                   status: -1}
+  - {id: 50, name: "NSD Sales Associate",                        normal_name: null,                         status: 0}
+  - {id: 51, name: "NSD Data Hot Lead",                          normal_name: "DHL",                        status: -1}
+  - {id: 52, name: "NSD Inbound Sales",                          normal_name: "NSD Tele",                   status: -1}
+  - {id: 53, name: "Area Manager - Partner",                     normal_name: "Area Manager - Partner",     status: -1}
+  - {id: 54, name: "Winback",                                    normal_name: "Winback",                    status: -1}
+  - {id: 55, name: "NSD Tele (Regional)",                        normal_name: "NSD Tele",                   status: 0}
+  - {id: 56, name: "NSD Top Cities - Channel FSF",               normal_name: "NSD FSF",                    status: -1}
+  - {id: 57, name: "NSD Tele PF",                                normal_name: "NSD Tele",                   status: -1}
+  - {id: 58, name: "NSD Tele (Annual)",                          normal_name: "NSD Tele",                   status: -1}
+  - {id: 59, name: "NSD TC - Inhouse Tele",                      normal_name: "NSD Tele",                   status: -1}
+  - {id: 60, name: "Tele Annual CSD",                            normal_name: "Tele Annual CSD",            status: -1}
+  - {id: 61, name: "Tele Annual KCD",                            normal_name: "Tele Annual KCD",            status: -1}
+  - {id: 62, name: "Annual Welcome",                             normal_name: "Annual Welcome",             status: -1}
+  - {id: 63, name: "NSD Alliance",                               normal_name: "NSD Tele",                   status: -1}
+  - {id: 64, name: "NSD Tele Emerging Market",                   normal_name: null,                         status: 0}
+  - {id: 65, name: "NSD Top Cities FSF - High Turnover",         normal_name: "NSD FSF",                    status: -1}
+
+# ─── normal_name → vertical_id lists ─────────────────────────────────────────
+# Use these IN-lists to resolve a business-canonical name to the underlying
+# verticals. Example: user says "show me NSD Tele performance this week"
+#   ⇒  WHERE fk_iil_vertical_id IN (13, 27, 28, 29, 31, 38, 44, 48, 49, 52, 55, 57, 58, 59, 63)
+normal_name_groups:
+  "NSD Tele":                   [13, 27, 28, 29, 31, 38, 44, 48, 49, 52, 55, 57, 58, 59, 63]
+  "NSD FSF":                    [1, 42, 56, 65]
+  "Tele monthly":               [22, 26, 41]
+  "CSD":                        [2, 46]
+  "Alternate Channel":          [11]
+  "Annual Welcome":             [62]
+  "Area Manager - Partner":     [53]
+  "Business Intelligence":      [40]
+  "Corporate":                  [9]
+  "Customer Operations":        [12]
+  "DHL":                        [51]
+  "Digital Marketing":          [19]
+  "Enterprise Solutions":       [21]
+  "GCD":                        [24]
+  "HelloTravel":                [16]
+  "Initiatives":                [3]
+  "KCD":                        [10]
+  "Location-Admin":             [4]
+  "Marketplace":                [5]
+  "Medium Enterprise":          [39]
+  "NPD":                        [18]
+  "NSD Field Ambassador":       [43]
+  "PCD":                        [25]
+  "Support":                    [6]
+  "Tele Annual":                [20]
+  "Tele Annual CSD":            [60]
+  "Tele Annual KCD":            [61]
+  "Tele-BL":                    [30]
+  "Tele-Monthly Service [TMS]": [36]
+  "Tele-Monthly Vintage [TMV]": [37]
+  "Winback":                    [54]

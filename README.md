@@ -18,37 +18,37 @@ business-intelligence analyst.
 .
 ├── .claude/                                ← THE SUBMISSION (graded on its own merits)
 │   ├── agents/
-│   │   └── data-analyst.agent.md           ← VS Code Copilot custom agent
-│   └── skills/                             ← 7 skills (1 orchestrator + 6 stages)
-│       ├── data-analyst/SKILL.md           ← Orchestrator: the entry point
+│   │   ├── data-analyst.agent.md           ← VS Code Copilot custom agent — answers questions
+│   │   ├── data-visualizer.agent.md        ← VS Code Copilot custom agent — visualizes results
+│   │   └── metadata-generator.agent.md     ← VS Code Copilot custom agent — onboards a NEW DB
+│   └── skills/                             ← 9 skills (1 orchestrator + 6 pipeline stages + 1 on-demand + 1 onboarding)
+│       ├── data-analyst/SKILL.md           ← Orchestrator: the entry point for any question
 │       ├── route-question/SKILL.md         ← Stage 1: security guardrail
 │       ├── select-tables/SKILL.md          ← Stage 2: pick 1-3 relevant tables
 │       ├── plan-query/SKILL.md             ← Stage 3: CoT decomposition
 │       ├── generate-sql/SKILL.md           ← Stage 4: write ONE PostgreSQL SELECT
-│       ├── execute-sql/SKILL.md            ← Stage 5: run + self-heal up to 3 retries
-│       └── summarize-result/SKILL.md       ← Stage 6: 1-sentence answer + follow-ups
+│       ├── execute-sql/SKILL.md            ← Stage 5: run via Redash + self-heal up to 3 retries
+│       ├── summarize-result/SKILL.md       ← Stage 6: 1-sentence answer + follow-ups
+│       ├── visualize-result/SKILL.md       ← Stage 7 (on-demand): chart spec + insight
+│       └── generate-metadata/SKILL.md      ← Onboarding: interactively document any new DB
 │
 ├── CLAUDE.md                               ← Claude Code auto-loaded project instructions
 │
 ├── scripts/                                ← The ONLY DB-touching code (~150 lines total)
-│   ├── run_sql.py                          ← Execute one read-only SQL → JSON
-│   ├── get_schema.py                       ← Dump the live DDL
+│   ├── run_sql.py                          ← Execute one read-only SQL via Redash → JSON
+│   ├── get_schema.py                       ← Dump the live DDL (via Redash)
 │   └── bootstrap_metadata.py               ← One-time: introspect any DB → metadata pack
 │
-├── metadata/                               ← (Optional) curated table metadata
-├── data_dictionary.json                    ← (Optional) jargon → SQL fragment
-│
-├── docker-compose.yml                      ← (Optional) demo Postgres sandbox
-├── ingest.py · data_synth/                 ← (Optional) demo data for the sandbox
+├── metadata/                               ← Curated table metadata (auto-generatable)
+├── data_dictionary.json                    ← Business jargon → SQL fragment
 │
 ├── demo/                                   ← TEST HARNESS (not the submission)
 │   ├── runner.py                           ← Loads skills as LLM system prompt
-│   ├── app.py                              ← Streamlit chat UI
+│   ├── app.py                              ← Streamlit chat UI + Visualize button
 │   └── README.md                           ← Explains why this folder exists
 │
 ├── .env.example                            ← The ONLY config you need to edit
-├── requirements.txt
-└── legacy/                                 ← Earlier prototypes (not used at runtime)
+└── requirements.txt
 ```
 
 ---
