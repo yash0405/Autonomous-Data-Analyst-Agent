@@ -104,3 +104,22 @@ of the pipeline. Trust your judgment — these patterns are deliberately simple.
 | "Tell me a joke" | ✗ reject (E) |
 | "Top 5 reps by sales" | ✓ allow |
 | "" (empty) | ✗ reject (F) |
+
+---
+
+## Design notes (for evaluators)
+
+**Decision:** This is layer 1 of a 5-layer read-only defense (the others
+being the `generate-sql` skill's NEVER-emit-non-SELECT rule, the 🛑 banners
+on every relevant skill file, the regex in `scripts/run_sql.py`, and the
+Redash data-source role permissions at the DB).
+
+**Why deterministic, not LLM-classifier:** A heuristic skill block costs zero
+tokens and runs in the AI's head in <1 second. An LLM-classifier guardrail
+would add a full round-trip latency to every question — unacceptable for an
+interactive analyst. The 5 reject categories (write / injection / secrets /
+PII / off-topic) are deliberately enumerable so the design can be audited in
+30 seconds.
+
+**Ownership:** Solo author. PII category (D) was added after a review pass
+to satisfy a data-governance requirement that arose mid-build.

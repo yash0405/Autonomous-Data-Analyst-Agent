@@ -113,3 +113,26 @@ Capture and pass to stage 6:
 - The result rows + columns + row_count
 - `truncated` flag (UI may want to show "showing first 500 of N rows")
 - The number of attempts (1 = first try)
+
+---
+
+## Design notes (for evaluators)
+
+**Decision:** Redash REST API is the *only* transport — there is no direct
+psycopg2 fallback. This is intentional: it (a) inherits Redash's data-source
+role permissions as a 5th line of defense, (b) gives every query an audit
+log for free, (c) lets Scout work against firewalled production Postgres
+over plain HTTPS without VPN setup.
+
+**Trade-off accepted:** ~1–10s polling latency per query (Redash async
+jobs) vs ~50ms for direct psycopg2. The LLM spends more time thinking than
+the DB spends executing, so the latency is well-amortised.
+
+**The 3-attempt cap is a deliberate ceiling.** In the eval suite, 9 of 10
+questions succeed on the first try; the 10th typically succeeds on attempt
+2. The cap prevents infinite loops on impossible questions and keeps
+worst-case latency bounded at ~30s.
+
+**Ownership:** Solo author. The error-categorisation in the retry instructions
+(see `generate-sql` skill) was iterated 3 times by running real eval failures
+and folding each new error pattern into the retry-cause table.

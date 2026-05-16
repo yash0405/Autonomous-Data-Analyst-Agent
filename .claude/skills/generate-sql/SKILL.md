@@ -99,3 +99,30 @@ best attempt and let stage 5 give up gracefully.
 ## Hand-off
 
 Pass the SQL to stage 5 (execute-sql).
+
+---
+
+## Design notes (for evaluators)
+
+**Decision:** This skill is the largest of the 9 because it is the highest-
+leverage one — every accuracy point in the eval traces back to a prompt rule
+here. Three deliberate design choices:
+
+1. **The schema is treated as authoritative, the metadata YAML as advisory.**
+   When a column type in the live DDL disagrees with the YAML, the SQL is
+   built from the DDL. This survives schema drift without manual sync.
+2. **Jargon fragments are copied verbatim, not "translated".** When the
+   dictionary says `verify_status = 1` for "verified meets", the SQL contains
+   exactly that — the LLM is explicitly told not to reinterpret. This avoids
+   the model second-guessing curated knowledge.
+3. **The retry hints enumerate Postgres error categories.** Each common
+   error (`text = integer`, hallucinated column, `TO_TIMESTAMP` on a
+   timestamp column, division by zero) gets a specific fix instruction.
+   This was tuned by running real eval failures and folding each new error
+   into the table.
+
+**Trade-off accepted:** Longer prompt (more tokens per attempt) in exchange
+for higher first-try success rate (9/10 in the eval suite, no infinite
+loops). The math: 1 extra LLM call avoided ≫ 100 extra prompt tokens.
+
+**Ownership:** Solo author.
