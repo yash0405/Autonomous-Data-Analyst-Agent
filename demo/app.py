@@ -659,6 +659,17 @@ def _render_chart(spec: dict, df: pd.DataFrame) -> None:
 
 def _render_answer(payload: dict, msg_idx: int = 0) -> None:
     if payload.get("blocked"):
+        raw_reason = payload.get("explanation", "")
+        # PII blocks must show ONLY the canonical sentence — no datasets list.
+        is_pii = ("PII" in raw_reason) or ("ask the DB admin" in raw_reason.lower())
+        if is_pii:
+            st.markdown("""
+<div class="blocked-card">
+  <div class="blocked-title">🔒 Restricted — PII</div>
+  <div class="blocked-msg">This is PII information, we can't show — please ask the DB admin for such info.</div>
+</div>""", unsafe_allow_html=True)
+            return
+        # Otherwise (off-topic, write attempt, injection, …) show the dataset list.
         domains = _data_domains()
         domains_html = "".join(
             f'<div class="domain-row">'
@@ -668,7 +679,7 @@ def _render_answer(payload: dict, msg_idx: int = 0) -> None:
             for name, desc in domains
         )
         clean_reason = (
-            payload["explanation"]
+            raw_reason
             .replace("`.env`", "this database")
             .replace(".env", "this database")
         )
@@ -945,8 +956,6 @@ if _q:
             else:
                 _status.update(label="✅ Analysis complete", state="complete", expanded=False)
 
-        # Stash the question on the payload so the Visualize button can use it.
-        _payload["question"] = _q
-        _render_answer(_payload, msg_idx=len(st.session_state.msgs))
-
+    _payload["question"] = _q
     st.session_state.msgs.append({"role": "assistant", "payload": _payload})
+    st.rerun()
