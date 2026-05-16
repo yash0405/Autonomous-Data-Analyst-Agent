@@ -1,0 +1,291 @@
+# Table metadata for the Autonomous Data Analyst Agent.
+# Loaded by agent.py at startup and injected into the Planner sub-agent's prompt
+# so it can pick the right table(s) for a user's natural-language question
+# BEFORE generating SQL.
+#
+# When you learn the real meaning of a coded status column (e.g. that
+# sts_dsr_meeting_verify_status = 9 means "verified"), add it to
+# data_dictionary.json — NOT here. This file describes structure; the
+# dictionary describes business jargon → SQL conditions.
+
+tables:
+
+  - table: employee
+    description: |
+      One row per sales employee (current and historical). Captures org
+      hierarchy (manager, department, vertical), employment status, role,
+      and audit metadata.
+    business_purpose: >
+      Who works (or worked) here, who they report to, and which business
+      vertical / department they belong to.
+    grain: one row per employee
+    estimated_rows: 1000
+    primary_key: employeeid
+    foreign_keys:
+      - {column: managerid, references: employee.employeeid, relationship: many-to-one (self-join)}
+      - {column: fk_iil_vertical_id, references: iil_vertical.iil_vertical_id, relationship: many-to-one}
+      - {column: fk_buddy_employee_id, references: employee.employeeid, relationship: many-to-one (self-join)}
+    columns:
+      - {name: employeeid,         type: BIGINT,    description: "Primary key — internal employee ID."}
+      - {name: employeename,       type: TEXT,      description: "Full name of the employee.", jargon_aliases: ["name", "rep name", "salesperson", "employee"]}
+      - {name: designation,        type: TEXT,      description: "Free-text designation/title."}
+      - {name: joiningdate,        type: TIMESTAMP, description: "Date the employee joined.", jargon_aliases: ["start date", "joined", "DOJ", "date of joining"]}
+      - {name: dateleft,           type: TIMESTAMP, description: "Date the employee left. NULL means still employed.", jargon_aliases: ["exit date", "left date", "termination date"]}
+      - {name: working,            type: NUMERIC,   description: "Active flag. 1 = currently employed, 0 = left.", is_status_code: true, needs_mapping: true, jargon_aliases: ["active", "current employees", "still here"]}
+      - {name: managerid,          type: BIGINT,    description: "FK to employee.employeeid — the person's direct manager.", jargon_aliases: ["manager", "reports to", "boss"]}
+      - {name: iil_dept_name,      type: TEXT,      description: "Department name.", jargon_aliases: ["department", "dept"]}
+      - {name: iil_subdept_name,   type: TEXT,      description: "Sub-department name.", jargon_aliases: ["sub department", "subdept"]}
+      - {name: iil_designation_name, type: TEXT,    description: "Normalized designation."}
+      - {name: iil_func_area_name, type: TEXT,      description: "Functional area (e.g. Tele Marketing).", jargon_aliases: ["function", "functional area", "team"]}
+      - {name: employee_role,      type: TEXT,      description: "Role grade — L1, L2, etc."}
+      - {name: fk_iil_vertical_id, type: BIGINT,    description: "FK to iil_vertical — business vertical."}
+      - {name: employee_gender,    type: TEXT,      description: "M / F / null.", jargon_aliases: ["gender", "sex"]}
+      - {name: employee_grade,     type: TEXT,      description: "Internal grade (e.g. L1, L2)."}
+      - {name: ispool,             type: TEXT,      description: "Y/N — whether the employee is in a shared 'pool'.", is_status_code: true, needs_mapping: true}
+    other_columns:
+      [prefrence, iil_user_id, fk_iil_dept_id, fk_iil_subdept_id, fk_iil_designation_id,
+       fk_iil_func_area_id, fk_iil_comp_location_id, fk_iil_sub_vertical_id, fk_iil_egroup_id,
+       employee_mod_date, fk_iil_partner_id, partner_employee_id, fk_buddy_employee_id,
+       fk_employee_master_id, employee_updated_date, employee_updated_by, employee_updated_by_screen,
+       fk_c2c_vendor_id, enable_inhouse_c2c, intern_date_left, intern_joining_date,
+       ilead_enrollment_year, ilead_duration]
+    common_user_questions:
+      - "How many active employees do we have?"
+      - "List all employees in the Tele Marketing function."
+      - "Who are the managers in vertical X?"
+      - "Show employees who joined in the last 90 days."
+      - "How many employees report to manager 1341?"
+      - "Show me the employee headcount by department."
+
+  - table: iil_vertical
+    description: One row per business vertical (a grouping of related sub-businesses).
+    business_purpose: Lookup table to translate vertical IDs to human-readable vertical names.
+    grain: one row per vertical
+    estimated_rows: 64
+    primary_key: iil_vertical_id
+    foreign_keys:
+      - {column: iil_vertical_hod_id, references: employee.employeeid, relationship: many-to-one}
+      - {column: fk_iil_vertical_group_id, references: iil_vertical.iil_vertical_id, relationship: self}
+    columns:
+      - {name: iil_vertical_id,    type: BIGINT, description: "Primary key — vertical ID."}
+      - {name: iil_vertical_name,  type: TEXT,   description: "Vertical name (e.g. 'NA').", jargon_aliases: ["vertical", "business vertical", "division"]}
+      - {name: iil_vertical_hod_id, type: BIGINT, description: "Head-of-department employee ID for this vertical.", jargon_aliases: ["HOD", "head of vertical"]}
+      - {name: status,             type: NUMERIC, description: "Active flag for the vertical. 0/1.", is_status_code: true, needs_mapping: true}
+    common_user_questions:
+      - "List all active business verticals."
+      - "Who is the HOD of vertical 7?"
+
+  - table: sts_dsr_call
+    description: |
+      Daily Sales Report — CALLS. One row per call attempt logged by a sales rep
+      (or via integration). Captures call purpose, result, satisfaction, manager
+      review status, and links to the resulting meeting (if any).
+    business_purpose: >
+      Track sales-call activity, outcomes, and manager review status. This is
+      where "how many calls were made", "what was the call result", and
+      "what % calls converted to meetings" questions are answered.
+    grain: one row per call attempt
+    estimated_rows: 1000
+    primary_key: sts_dsr_call_id
+    foreign_keys:
+      - {column: sts_dsr_call_by, references: employee.employeeid, relationship: many-to-one}
+      - {column: sts_dsr_call_mgr_id, references: employee.employeeid, relationship: many-to-one}
+      - {column: fk_sts_dsr_meeting_id, references: sts_dsr_meeting.sts_dsr_meeting_id, relationship: many-to-one}
+      - {column: fk_iil_vertical_id, references: iil_vertical.iil_vertical_id, relationship: many-to-one}
+    columns:
+      - {name: sts_dsr_call_id,            type: BIGINT,    description: "PK — internal call ID."}
+      - {name: sts_dsr_call_entrydate,     type: TIMESTAMP, description: "When the call was logged.", jargon_aliases: ["call date", "logged on", "when"]}
+      - {name: sts_dsr_call_purpose,       type: NUMERIC,   description: "Coded purpose of the call.", is_status_code: true, needs_mapping: true, jargon_aliases: ["purpose", "reason", "why called"]}
+      - {name: sts_dsr_call_result,        type: NUMERIC,   description: "Coded outcome (e.g. connected, no-answer).", is_status_code: true, needs_mapping: true, jargon_aliases: ["result", "outcome", "what happened"]}
+      - {name: sts_dsr_call_status,        type: NUMERIC,   description: "Overall call status code.", is_status_code: true, needs_mapping: true, jargon_aliases: ["status"]}
+      - {name: sts_dsr_call_decision_flag, type: TEXT,      description: "Y/N — did the call reach a decision?", is_status_code: true, needs_mapping: true}
+      - {name: sts_dsr_satisfaction_status, type: NUMERIC,  description: "Coded customer satisfaction.", is_status_code: true, needs_mapping: true, jargon_aliases: ["satisfaction", "satisfied", "happy customer"]}
+      - {name: sts_dsr_nonsatisfaction_type, type: NUMERIC, description: "Coded reason for dissatisfaction.", is_status_code: true, needs_mapping: true, jargon_aliases: ["unsatisfied reason", "complaint"]}
+      - {name: sts_dsr_call_by,            type: BIGINT,    description: "Employee ID who made the call.", jargon_aliases: ["called by", "who called", "rep"]}
+      - {name: sts_dsr_app_status,         type: NUMERIC,   description: "Appointment status code.", is_status_code: true, needs_mapping: true, jargon_aliases: ["appointment status"]}
+      - {name: sts_dsr_app_date,           type: TIMESTAMP, description: "Scheduled appointment date.", jargon_aliases: ["appointment date", "meeting scheduled for"]}
+      - {name: fk_sts_dsr_meeting_id,      type: BIGINT,    description: "Linked meeting (if call resulted in a meeting). NULL otherwise."}
+      - {name: fk_sts_company_id,          type: BIGINT,    description: "Company / customer ID this call was for.", jargon_aliases: ["customer", "company", "client"]}
+      - {name: call_duration,              type: NUMERIC,   description: "Call duration in seconds (or minutes — needs confirmation).", jargon_aliases: ["duration", "how long"]}
+      - {name: sts_dsr_call_mgr_status,    type: NUMERIC,   description: "Manager review status of the call.", is_status_code: true, needs_mapping: true, jargon_aliases: ["manager review", "reviewed by manager"]}
+      - {name: sts_dsr_mgr_prospect_status, type: NUMERIC,  description: "Manager's prospect rating from the call (often used for 'hot lead' classification).", is_status_code: true, needs_mapping: true, jargon_aliases: ["prospect status", "manager rating"]}
+      - {name: presentation_status,        type: NUMERIC,   description: "Was a product presentation given?", is_status_code: true, needs_mapping: true}
+      - {name: video_meet_code,            type: TEXT,      description: "Video-meeting join code, if call was virtual.", jargon_aliases: ["video meeting", "virtual call"]}
+      - {name: fk_iil_vertical_id,         type: BIGINT,    description: "Vertical this call belongs to."}
+      - {name: auto_appointment_scheduled, type: NUMERIC,   description: "0/1 — was an appointment auto-scheduled?", is_status_code: true, needs_mapping: true}
+    other_columns:
+      [sts_dsr_call_feedback, sts_dsr_app_with, sts_dsr_app_time,
+       sts_dsr_call_by_func_area_id, reschedule_call_id, checklist_status,
+       service_name, bl_call_status, bl_call_result, fk_sts_comp_child_id,
+       updateed_through, fk_custtype_id, sts_dsr_mod_date,
+       call_result_subdisposition_id, call_recording_reminder,
+       fk_gst_disposition_id, video_meet_eventid, sts_dsr_call_mgr_lead_date,
+       sts_dsr_call_mgr_review_date, fk_sts_dsr_feedback_master_id,
+       fk_whatsapp_message_id, ucid]
+    common_user_questions:
+      - "How many calls were made today?"
+      - "Show calls that resulted in a meeting last week."
+      - "Which reps made the most calls this month?"
+      - "What % of calls were marked as satisfied by the customer?"
+      - "List calls pending manager review."
+      - "How many calls did the Tele Marketing team make?  (joins employee + sts_dsr_call)"
+    join_recipes:
+      - "To get caller's name: JOIN employee e ON e.employeeid = sts_dsr_call.sts_dsr_call_by"
+      - "To get meeting outcome: JOIN sts_dsr_meeting m ON m.sts_dsr_meeting_id = sts_dsr_call.fk_sts_dsr_meeting_id"
+      - "To filter by vertical: JOIN iil_vertical v ON v.iil_vertical_id = sts_dsr_call.fk_iil_vertical_id"
+
+  - table: sts_dsr_meeting
+    description: |
+      Daily Sales Report — MEETINGS. One row per meeting between a sales rep and
+      a customer (in-person or virtual). Captures meeting purpose, outcome,
+      verification status (the famous "verified meets"), and virtual-meeting
+      telemetry (duration, screen-share time).
+    business_purpose: >
+      The single source of truth for sales meeting activity and the
+      "verified meets" KPI. Verification means a manager has signed off that
+      the meeting actually happened as logged.
+    grain: one row per meeting
+    estimated_rows: 1000
+    primary_key: sts_dsr_meeting_id
+    foreign_keys:
+      - {column: sts_dsr_meeting_by, references: employee.employeeid, relationship: many-to-one}
+      - {column: withmgr_employee_id, references: employee.employeeid, relationship: many-to-one}
+      - {column: fk_sts_dsr_call_id, references: sts_dsr_call.sts_dsr_call_id, relationship: many-to-one}
+    columns:
+      - {name: sts_dsr_meeting_id,           type: BIGINT,    description: "PK — meeting ID."}
+      - {name: sts_dsr_meeting_entrydate,    type: TIMESTAMP, description: "When the meeting record was created."}
+      - {name: sts_dsr_meeting_date,         type: TIMESTAMP, description: "Date the meeting actually occurred.", jargon_aliases: ["meeting date", "met on", "when met"]}
+      - {name: sts_dsr_meeting_result,       type: NUMERIC,   description: "Coded outcome of the meeting.", is_status_code: true, needs_mapping: true, jargon_aliases: ["meeting result", "outcome"]}
+      - {name: sts_dsr_meeting_by,           type: BIGINT,    description: "Employee who held the meeting.", jargon_aliases: ["met by", "rep", "salesperson"]}
+      - {name: sts_dsr_meeting_purpose,      type: TEXT,      description: "Purpose of the meeting (e.g. 'Leader').", jargon_aliases: ["purpose", "reason"]}
+      - {name: withmgr_or_alone,             type: NUMERIC,   description: "1 = went with manager, 2 = alone (verify mapping).", is_status_code: true, needs_mapping: true, jargon_aliases: ["with manager", "alone", "joint visit"]}
+      - {name: withmgr_employee_id,          type: BIGINT,    description: "Manager who joined the meeting (if joint visit)."}
+      - {name: sts_dsr_meeting_status,       type: NUMERIC,   description: "Overall meeting status code.", is_status_code: true, needs_mapping: true, jargon_aliases: ["status"]}
+      - {name: sts_dsr_meeting_verify_status, type: NUMERIC,  description: "★ The KEY column. Manager verification of whether the meeting actually happened. Used for the 'verified meets' KPI.", is_status_code: true, needs_mapping: true, jargon_aliases: ["verified meets", "verified meetings", "approved meets", "confirmed meetings", "verified appointments", "verified", "signed off"]}
+      - {name: sts_dsr_meeting_verify_reason, type: TEXT,     description: "Manager's reason for verify decision."}
+      - {name: sts_dsr_meeting_verify_date,  type: TIMESTAMP, description: "When the meeting was verified."}
+      - {name: signoff_status,               type: NUMERIC,   description: "Sign-off status.", is_status_code: true, needs_mapping: true, jargon_aliases: ["signed off", "approved"]}
+      - {name: sts_dsr_meeting_mode,         type: NUMERIC,   description: "1 = in-person, 2 = virtual (verify).", is_status_code: true, needs_mapping: true, jargon_aliases: ["mode", "in person", "virtual", "video call"]}
+      - {name: virtual_meet_start_time,      type: TIMESTAMP, description: "Virtual meeting start time."}
+      - {name: virtual_meet_end_time,        type: TIMESTAMP, description: "Virtual meeting end time."}
+      - {name: virtual_meet_screen_share_time, type: NUMERIC, description: "Seconds of screen-share during the call."}
+      - {name: video_meet_duration_sec,      type: NUMERIC,   description: "Video meeting duration in seconds."}
+      - {name: no_of_participants,           type: NUMERIC,   description: "Number of participants in the virtual meeting."}
+      - {name: fk_sts_company_id,            type: BIGINT,    description: "Customer/company met."}
+      - {name: fk_sts_dsr_call_id,           type: BIGINT,    description: "The call that originated this meeting."}
+      - {name: sts_dsr_service_type,         type: NUMERIC,   description: "Coded service type discussed.", is_status_code: true, needs_mapping: true}
+      - {name: sts_dsr_meet_longitude,       type: NUMERIC,   description: "GPS longitude where meeting was logged."}
+      - {name: sts_dsr_meet_latitude,        type: NUMERIC,   description: "GPS latitude where meeting was logged."}
+    other_columns:
+      [service_name, sts_dsr_meeting_by_funcarea_id, withmgr_func_area_id,
+       sts_dsr_meeting_updated_ip, sts_dsr_meeting_updated_office,
+       fk_sts_comp_child_id, updateed_through, sts_dsr_meet_mod_date,
+       fk_sts_dsr_auth_id]
+    common_user_questions:
+      - "How many verified meets did the team have last week?"
+      - "Show me all meetings done by rep 1341 this month."
+      - "What's the verification rate of meetings (verified / total)?"
+      - "List all virtual meetings longer than 30 minutes."
+      - "Which manager went on the most joint visits?"
+      - "Which vertical generated the most verified meetings?"
+    join_recipes:
+      - "To get the rep's name: JOIN employee e ON e.employeeid = sts_dsr_meeting.sts_dsr_meeting_by"
+      - "To get the originating call: JOIN sts_dsr_call c ON c.sts_dsr_call_id = sts_dsr_meeting.fk_sts_dsr_call_id"
+
+  - table: sts_dsr_sales
+    description: |
+      Daily Sales Report — SALES / CONVERSIONS. One row per sales activity that
+      went beyond a meeting — proposal, BM (Business Manager) approval,
+      brochure collection, product approval, etc. This is the "hot leads" and
+      "approved sales" table.
+    business_purpose: >
+      Track the bottom of the sales funnel: which meetings turned into
+      proposals/sales, which got BM-approved as 'hot' prospects, and product /
+      brochure approvals.
+    grain: one row per sales activity
+    estimated_rows: 1000
+    primary_key: sts_dsr_sales_id
+    foreign_keys:
+      - {column: sts_dsr_sales_by, references: employee.employeeid, relationship: many-to-one}
+      - {column: bm_id, references: employee.employeeid, relationship: many-to-one}
+      - {column: rm_id, references: employee.employeeid, relationship: many-to-one}
+      - {column: zm_id, references: employee.employeeid, relationship: many-to-one}
+      - {column: fk_iil_vertical_id, references: iil_vertical.iil_vertical_id, relationship: many-to-one}
+    columns:
+      - {name: sts_dsr_sales_id,             type: BIGINT,    description: "PK — sales activity ID."}
+      - {name: sts_dsr_sales_entrydate,      type: TIMESTAMP, description: "When the record was logged."}
+      - {name: sts_dsr_sales_date,           type: TIMESTAMP, description: "When the sales activity occurred."}
+      - {name: sts_dsr_sales_by,             type: BIGINT,    description: "Employee who did the sales activity."}
+      - {name: sts_dsr_sales_status,         type: NUMERIC,   description: "Coded sales status.", is_status_code: true, needs_mapping: true, jargon_aliases: ["sales status", "status"]}
+      - {name: sts_dsr_sales_type,           type: NUMERIC,   description: "Coded type of sales activity.", is_status_code: true, needs_mapping: true, jargon_aliases: ["type", "kind"]}
+      - {name: sts_dsr_sales_source,         type: NUMERIC,   description: "Coded source of the lead.", is_status_code: true, needs_mapping: true, jargon_aliases: ["source", "lead source", "where from"]}
+      - {name: sts_dsr_sales_price,          type: NUMERIC,   description: "Quoted/sold price.", jargon_aliases: ["price", "amount", "value", "deal size"]}
+      - {name: sts_dsr_sales_presence,       type: NUMERIC,   description: "Coded presence indicator.", is_status_code: true, needs_mapping: true}
+      - {name: sts_dsr_sales_decision_flag,  type: TEXT,      description: "Y/N — did the activity reach a sales decision?", is_status_code: true, needs_mapping: true, jargon_aliases: ["decision made", "decided"]}
+      - {name: bm_prospect_status,           type: TEXT,      description: "★ Business Manager's prospect classification — 'hot', 'warm', 'cold' (free text).", jargon_aliases: ["hot leads", "hotleads", "warm leads", "cold leads", "prospect status", "BM rating"]}
+      - {name: hot_approved_by_bm,           type: NUMERIC,   description: "★ BM ID who approved this as a hot prospect. NULL = not yet approved as hot.", jargon_aliases: ["hot approved", "hot lead", "BM approved hot"]}
+      - {name: hot_approved_by_bm_date,      type: TIMESTAMP, description: "When the BM approved this as hot."}
+      - {name: sts_dsr_sales_approval_status, type: NUMERIC,  description: "Final approval status for the sale.", is_status_code: true, needs_mapping: true, jargon_aliases: ["approval status", "approved"]}
+      - {name: sts_dsr_sales_approval_date,  type: TIMESTAMP, description: "When the sale was approved."}
+      - {name: sts_dsr_sales_approval_by,    type: BIGINT,    description: "Who approved the sale (employee ID)."}
+      - {name: sts_dsr_sales_mgr_status,     type: NUMERIC,   description: "Manager status for the sales activity.", is_status_code: true, needs_mapping: true}
+      - {name: sts_dsr_sales_freelist_status, type: NUMERIC,  description: "Free-list status.", is_status_code: true, needs_mapping: true}
+      - {name: sts_dsr_sales_meetingwith,    type: TEXT,      description: "Person met (free text name)."}
+      - {name: bm_id,                        type: BIGINT,    description: "Business Manager employee ID."}
+      - {name: rm_id,                        type: BIGINT,    description: "Regional Manager employee ID."}
+      - {name: zm_id,                        type: BIGINT,    description: "Zonal Manager employee ID."}
+      - {name: dsr_mgr_id,                   type: BIGINT,    description: "DSR manager employee ID."}
+      - {name: fk_sts_company_id,            type: BIGINT,    description: "Customer/company."}
+      - {name: fk_iil_vertical_id,           type: BIGINT,    description: "Vertical."}
+      - {name: total_products_counts,        type: NUMERIC,   description: "Total products discussed."}
+      - {name: approved_photo_product_counts, type: NUMERIC,  description: "Products with approved photos."}
+      - {name: rejected_photo_product_counts, type: NUMERIC,  description: "Products with rejected photos."}
+      - {name: prod_with_price_cnt,          type: NUMERIC,   description: "Products with price."}
+      - {name: low_quality_prod_count,       type: NUMERIC,   description: "Low-quality product count."}
+      - {name: app_installed_date,           type: TIMESTAMP, description: "Date the customer installed the app."}
+      - {name: brochure_collected_date,      type: TIMESTAMP, description: "Date brochure was collected."}
+      - {name: brochure_status,              type: NUMERIC,   description: "Brochure status.", is_status_code: true, needs_mapping: true}
+      - {name: product_approved_date,        type: TIMESTAMP, description: "Date products were approved."}
+      - {name: vc_treasure_point,            type: NUMERIC,   description: "Treasure points awarded (gamification)."}
+      - {name: trainee_id,                   type: BIGINT,    description: "If a trainee was shadowing, their ID."}
+      - {name: sts_deleted,                  type: NUMERIC,   description: "Soft-delete flag. 0 = active, 1 = deleted.", is_status_code: true, needs_mapping: true}
+    other_columns:
+      [sts_dsr_sales_by_funcarea_id, withmgr_or_alone, withmgr_employee_id,
+       withmgr_func_area_id, mgr_status_changed_by, mgr_status_changed_date,
+       sts_sales_mgr_lead_date, sts_sales_mgr_lead_time,
+       sts_dsr_sales_biztype_ids, fk_proforma_id, fk_ar_recpt_id,
+       sts_dsr_sales_assign_to, dsr_emp_trail, dsr_location_id,
+       dsr_entrydate_nsd_report, live_emp_trail, sts_dsr_sales_updated_ip,
+       sts_dsr_sales_updated_office, bm_status_changed_by, bm_status_changed_date,
+       updateed_through, fk_custtype_id, sts_dsr_meet_latitude,
+       sts_dsr_meet_longitude, fk_sts_dsr_rejection_id, app_tp, brochure_tp,
+       sts_dsr_sales_mod_date, sts_dsr_location_accuracy,
+       fk_sts_dsr_feedback_master_id, sts_dsr_sales_end_date, fk_sts_dsr_auth_id]
+    common_user_questions:
+      - "How many hot leads did we generate last month?"
+      - "Show all sales activities approved by BM 1341."
+      - "Which rep has the highest total quoted price this quarter?"
+      - "List sales pending approval."
+      - "Conversion: how many meetings became sales? (joins sts_dsr_meeting + sts_dsr_sales via company)"
+      - "Average deal size by vertical."
+    join_recipes:
+      - "Sales rep name: JOIN employee e ON e.employeeid = sts_dsr_sales.sts_dsr_sales_by"
+      - "Vertical name: JOIN iil_vertical v ON v.iil_vertical_id = sts_dsr_sales.fk_iil_vertical_id"
+      - "BM name: JOIN employee bm ON bm.employeeid = sts_dsr_sales.bm_id"
+
+# Cross-table relationship summary for the planner:
+relationships_summary: |
+  employee (1) ──< sts_dsr_call (by employeeid → sts_dsr_call_by)
+  employee (1) ──< sts_dsr_meeting (by employeeid → sts_dsr_meeting_by)
+  employee (1) ──< sts_dsr_sales (by employeeid → sts_dsr_sales_by, bm_id, rm_id, zm_id)
+  iil_vertical (1) ──< employee, sts_dsr_call, sts_dsr_sales (by *_vertical_id)
+  sts_dsr_call (1) ──< sts_dsr_meeting (via fk_sts_dsr_call_id)
+  sts_dsr_meeting and sts_dsr_sales link to the same customer via fk_sts_company_id
+
+# Hints for the planner when intent is ambiguous:
+disambiguation_hints:
+  - "If user mentions 'calls' or 'phone' → sts_dsr_call"
+  - "If user mentions 'meets', 'meetings', 'verified meets', or 'visits' → sts_dsr_meeting"
+  - "If user mentions 'sales', 'hot leads', 'hotleads', 'approved', 'deals', or 'price' → sts_dsr_sales"
+  - "If user mentions 'rep', 'employee', 'salesperson', 'manager', 'team', 'department' → likely needs JOIN to employee"
+  - "If user mentions 'vertical', 'division' → likely needs JOIN to iil_vertical"

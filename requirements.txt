@@ -1,0 +1,11 @@
+# Minimal — only what the 3 helper scripts need.
+# The "AI" is whichever assistant loads the skills (Claude Code, Copilot, etc.) —
+# no LLM SDK required here.
+
+psycopg2-binary==2.9.10
+python-dotenv==1.0.1
+PyYAML==6.0.2
+
+# For the OPTIONAL CSV ingest path (only if you want the demo sandbox DB):
+pandas==2.2.3
+SQLAlchemy==2.0.36

@@ -1,0 +1,302 @@
+table: sts_dsr_call
+description: |
+  Daily Sales Report log of customer calls. Each row represents one outbound
+  call attempt by an employee to a company, with disposition and follow-up.
+business_purpose: Answers "who called which prospect, when, what happened, and what is the next step."
+grain: one row per call attempt (one employee, one company, one timestamp)
+estimated_rows: ~1000
+primary_key: sts_dsr_call_id
+foreign_keys:
+  - column: sts_dsr_call_by
+    references: employee.employeeid
+    relationship: many-to-one
+  - column: sts_dsr_call_mgr_id
+    references: employee.employeeid
+    relationship: many-to-one
+  - column: fk_sts_dsr_meeting_id
+    references: sts_dsr_meeting.sts_dsr_meeting_id
+    relationship: many-to-one
+  - column: fk_iil_vertical_id
+    references: iil_vertical.iil_vertical_id
+    relationship: many-to-one
+  - column: sts_dsr_call_by_func_area_id
+    references: employee.fk_iil_func_area_id  # uncertain — likely a func_area master
+    relationship: many-to-one
+  - column: fk_sts_company_id
+    references: company.id  # uncertain — company master not in this schema set
+    relationship: many-to-one
+  - column: reschedule_call_id
+    references: sts_dsr_call.sts_dsr_call_id  # self-reference for rescheduled calls
+    relationship: many-to-one
+columns:
+  - name: sts_dsr_call_id
+    type: INTEGER
+    description: Unique identifier of the call entry.
+    jargon_aliases: ["call id", "dsr call id", "log id"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_call_entrydate
+    type: TEXT
+    description: When the call was logged; TEXT "DD/MM/YY HH:MM" — needs casting for date math.
+    jargon_aliases: ["call date", "call entry date", "logged on", "call logged date", "date of call"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_call_purpose
+    type: INTEGER
+    description: Coded reason for the call.
+    jargon_aliases: ["call purpose", "reason for call", "call type", "why called"]
+    is_status_code: true
+    needs_mapping: true
+  - name: sts_dsr_call_result
+    type: INTEGER
+    description: Coded outcome of the call (connected, no-answer, etc.).
+    jargon_aliases: ["call result", "call outcome", "what happened", "disposition", "call status outcome"]
+    is_status_code: true
+    needs_mapping: true
+  - name: sts_dsr_call_feedback
+    type: TEXT
+    description: Free-text feedback/notes captured during the call.
+    jargon_aliases: ["feedback", "remarks", "notes", "comments", "call notes"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_app_with
+    type: INTEGER
+    description: Identifier of the contact person at the company for the next appointment.
+    jargon_aliases: ["appointment with", "meeting with", "contact person"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_app_date
+    type: TEXT
+    description: Scheduled appointment date; TEXT — needs casting.
+    jargon_aliases: ["appointment date", "meeting date", "next meet date", "appt date"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_app_time
+    type: TEXT
+    description: Scheduled appointment time.
+    jargon_aliases: ["appointment time", "meeting time", "appt time"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_call_by
+    type: INTEGER
+    description: Employee ID of the rep who made the call.
+    jargon_aliases: ["called by", "caller", "rep", "salesperson", "made by", "agent"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_app_status
+    type: INTEGER
+    description: Status of the scheduled appointment (booked, confirmed, etc.).
+    jargon_aliases: ["appointment status", "appt status", "meeting fixed", "appointment booked"]
+    is_status_code: true
+    needs_mapping: true
+  - name: fk_sts_dsr_meeting_id
+    type: INTEGER
+    description: Foreign key linking the call to the resulting meeting, if any.
+    jargon_aliases: ["meeting id", "linked meeting", "meeting reference"]
+    is_status_code: false
+    needs_mapping: false
+  - name: fk_sts_company_id
+    type: INTEGER
+    description: Foreign key to the prospect/customer company.
+    jargon_aliases: ["company", "company id", "client id", "prospect id", "account id"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_call_by_func_area_id
+    type: INTEGER
+    description: Functional area of the rep at time of call.
+    jargon_aliases: ["function area", "caller function"]
+    is_status_code: false
+    needs_mapping: false
+  - name: reschedule_call_id
+    type: INTEGER
+    description: If this call was rescheduled, the ID of the original call.
+    jargon_aliases: ["rescheduled from", "original call", "previous call id"]
+    is_status_code: false
+    needs_mapping: false
+  - name: checklist_status
+    type: INTEGER
+    description: Coded status of the pre-call checklist completion.
+    jargon_aliases: ["checklist status", "checklist done", "pre-call checklist"]
+    is_status_code: true
+    needs_mapping: true
+  - name: sts_dsr_satisfaction_status
+    type: INTEGER
+    description: Coded customer satisfaction outcome from the call.
+    jargon_aliases: ["satisfaction", "customer satisfaction", "happy customer", "csat"]
+    is_status_code: true
+    needs_mapping: true
+  - name: sts_dsr_nonsatisfaction_type
+    type: INTEGER
+    description: Coded reason for dissatisfaction.
+    jargon_aliases: ["dissatisfaction reason", "non satisfaction type", "complaint type"]
+    is_status_code: true
+    needs_mapping: true
+  - name: sts_dsr_call_status
+    type: INTEGER
+    description: Overall coded status of the call record (active/cancelled/etc.).
+    jargon_aliases: ["call status", "call state", "active call", "call record status"]
+    is_status_code: true
+    needs_mapping: true
+  - name: sts_dsr_call_decision_flag
+    type: INTEGER
+    description: Coded decision outcome flag (e.g. hot/warm/cold/no-interest).
+    jargon_aliases: ["decision", "decision flag", "hot lead", "warm lead", "cold lead", "interest level", "lead temperature"]
+    is_status_code: true
+    needs_mapping: true
+  - name: service_name
+    type: TEXT
+    description: Name of the service being pitched on this call.
+    jargon_aliases: ["service", "product", "offering", "pitched service"]
+    is_status_code: false
+    needs_mapping: false
+  - name: bl_call_status
+    type: INTEGER
+    description: Coded BL (business line) status of the call.
+    jargon_aliases: ["BL status", "business line status"]
+    is_status_code: true
+    needs_mapping: true
+  - name: bl_call_result
+    type: INTEGER
+    description: Coded BL call result.
+    jargon_aliases: ["BL result", "business line result"]
+    is_status_code: true
+    needs_mapping: true
+  - name: fk_sts_comp_child_id
+    type: INTEGER
+    description: Foreign key to the child/branch entity of the company.
+    jargon_aliases: ["company branch", "child company", "company branch id"]
+    is_status_code: false
+    needs_mapping: false
+  - name: updateed_through
+    type: INTEGER
+    description: Coded source/channel through which the call entry was updated.
+    jargon_aliases: ["updated via", "update channel", "update source", "logged from"]
+    is_status_code: true
+    needs_mapping: true
+  - name: call_duration
+    type: INTEGER
+    description: Duration of the call in seconds.
+    jargon_aliases: ["duration", "call length", "talk time", "call seconds"]
+    is_status_code: false
+    needs_mapping: false
+  - name: presentation_status
+    type: INTEGER
+    description: Coded status of whether/how a presentation was given.
+    jargon_aliases: ["presentation status", "pitch status", "demo status"]
+    is_status_code: true
+    needs_mapping: true
+  - name: fk_custtype_id
+    type: INTEGER
+    description: Foreign key to customer-type master (new/existing/etc.).
+    jargon_aliases: ["customer type", "customer category", "client type"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_mod_date
+    type: TEXT
+    description: Last modification timestamp of the call row; TEXT — needs casting.
+    jargon_aliases: ["modified date", "last updated", "mod date"]
+    is_status_code: false
+    needs_mapping: false
+  - name: call_result_subdisposition_id
+    type: INTEGER
+    description: Foreign key to a more granular sub-disposition of the call result.
+    jargon_aliases: ["sub disposition", "sub-result", "detailed outcome"]
+    is_status_code: false
+    needs_mapping: false
+  - name: call_recording_reminder
+    type: INTEGER
+    description: Flag indicating whether a recording reminder was triggered.
+    jargon_aliases: ["recording reminder", "call recording flag"]
+    is_status_code: true
+    needs_mapping: true
+  - name: fk_gst_disposition_id
+    type: INTEGER
+    description: Foreign key to GST-related disposition master.
+    jargon_aliases: ["GST disposition", "GST status"]
+    is_status_code: false
+    needs_mapping: false
+  - name: video_meet_code
+    type: TEXT
+    description: Code/ID of the video meeting linked to this call, if any.
+    jargon_aliases: ["video code", "meet code", "zoom code"]
+    is_status_code: false
+    needs_mapping: false
+  - name: video_meet_eventid
+    type: TEXT
+    description: Event ID of the linked video meeting.
+    jargon_aliases: ["video event id", "meeting event id"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_call_mgr_status
+    type: INTEGER
+    description: Coded review status assigned by the manager on this call.
+    jargon_aliases: ["manager status", "mgr status", "manager review", "reviewed by manager"]
+    is_status_code: true
+    needs_mapping: true
+  - name: sts_dsr_call_mgr_lead_date
+    type: TEXT
+    description: Date the manager flagged this as a lead; TEXT — needs casting.
+    jargon_aliases: ["manager lead date", "mgr lead date", "lead flagged date"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_call_mgr_id
+    type: INTEGER
+    description: Employee ID of the manager who reviewed the call.
+    jargon_aliases: ["manager", "reviewing manager", "mgr id", "manager who reviewed"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_call_mgr_review_date
+    type: TEXT
+    description: When the manager reviewed the call; TEXT — needs casting.
+    jargon_aliases: ["manager review date", "mgr review date", "reviewed on"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_mgr_prospect_status
+    type: INTEGER
+    description: Coded prospect classification given by the manager (hot/warm/cold).
+    jargon_aliases: ["prospect status", "manager prospect rating", "hot prospect", "warm prospect", "cold prospect", "lead quality", "prospect grade"]
+    is_status_code: true
+    needs_mapping: true
+  - name: fk_sts_dsr_feedback_master_id
+    type: INTEGER
+    description: Foreign key to standardized feedback master.
+    jargon_aliases: ["feedback master", "standard feedback"]
+    is_status_code: false
+    needs_mapping: false
+  - name: fk_iil_vertical_id
+    type: INTEGER
+    description: Vertical the call belongs to.
+    jargon_aliases: ["vertical", "business line", "BU"]
+    is_status_code: false
+    needs_mapping: false
+  - name: fk_whatsapp_message_id
+    type: INTEGER
+    description: Foreign key to the WhatsApp message linked to the call.
+    jargon_aliases: ["whatsapp", "whatsapp message", "wa message id"]
+    is_status_code: false
+    needs_mapping: false
+  - name: auto_appointment_scheduled
+    type: INTEGER
+    description: Flag indicating whether the appointment was auto-scheduled.
+    jargon_aliases: ["auto appointment", "auto scheduled", "auto booked"]
+    is_status_code: true
+    needs_mapping: true
+  - name: ucid
+    type: TEXT
+    description: Unique call identifier from telephony provider.
+    jargon_aliases: ["ucid", "telephony id", "carrier call id"]
+    is_status_code: false
+    needs_mapping: false
+common_user_questions:
+  - "How many calls did each rep make yesterday?"
+  - "Show me all hot prospect calls in the last 7 days."
+  - "Which calls resulted in scheduled appointments?"
+  - "List every call made by employee EMP123 along with the employee's department."   # join employee
+  - "How many calls per vertical, with the vertical name?"   # join iil_vertical
+  - "What is the average call duration by manager?"
+  - "Show calls where the manager has not yet reviewed (mgr_status pending)."
+join_recipes:
+  - "To attribute a call to a named rep: JOIN employee e ON e.employeeid = c.sts_dsr_call_by."
+  - "To get the reviewing manager's name: JOIN employee m ON m.employeeid = c.sts_dsr_call_mgr_id."
+  - "To get calls with their resulting meeting: JOIN sts_dsr_meeting mt ON mt.sts_dsr_meeting_id = c.fk_sts_dsr_meeting_id."
+  - "To get calls by vertical name: JOIN iil_vertical v ON v.iil_vertical_id = c.fk_iil_vertical_id."

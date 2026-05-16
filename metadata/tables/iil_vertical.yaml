@@ -1,0 +1,63 @@
+table: iil_vertical
+description: |
+  Lookup/master table of business verticals (lines of business). Each row
+  represents one named vertical and its head-of-department.
+business_purpose: Answers "what verticals exist, who heads them, and which group do they roll up to."
+grain: one row per vertical
+estimated_rows: ~64
+primary_key: iil_vertical_id
+foreign_keys:
+  - column: iil_vertical_hod_id
+    references: employee.employeeid
+    relationship: many-to-one
+  - column: fk_iil_vertical_group_id
+    references: iil_vertical.iil_vertical_id  # uncertain — could be a separate group master
+    relationship: many-to-one
+columns:
+  - name: iil_vertical_id
+    type: INTEGER
+    description: Unique identifier for the vertical.
+    jargon_aliases: ["vertical id", "BU id", "business unit id"]
+    is_status_code: false
+    needs_mapping: false
+  - name: iil_vertical_name
+    type: TEXT
+    description: Human-readable name of the vertical.
+    jargon_aliases: ["vertical", "vertical name", "business line", "BU", "business unit"]
+    is_status_code: false
+    needs_mapping: false
+  - name: iil_vertical_hod_id
+    type: INTEGER
+    description: Employee ID of the head of this vertical.
+    jargon_aliases: ["HOD", "head of vertical", "vertical head", "vertical owner", "vertical lead"]
+    is_status_code: false
+    needs_mapping: false
+  - name: status
+    type: INTEGER
+    description: Active/inactive status of the vertical record.
+    jargon_aliases: ["status", "active", "is active", "live"]
+    is_status_code: true
+    needs_mapping: true
+  - name: group_id
+    type: INTEGER
+    description: Group identifier the vertical belongs to.
+    jargon_aliases: ["group", "vertical group", "group id"]
+    is_status_code: false
+    needs_mapping: false
+  - name: fk_iil_vertical_group_id
+    type: INTEGER
+    description: Foreign key to the vertical-group master.
+    jargon_aliases: ["vertical group", "parent group", "cluster"]
+    is_status_code: false
+    needs_mapping: false
+common_user_questions:
+  - "List all active verticals."
+  - "Which vertical does employee EMP456 belong to?"   # join employee
+  - "Who is the head of the 'Enterprise' vertical?"
+  - "How many meetings happened in each vertical last month?"   # join sts_dsr_meeting via employee
+  - "Group verticals by their parent vertical-group and count them."
+  - "Show me total sales value by vertical."   # join sts_dsr_sales
+join_recipes:
+  - "To name an employee's vertical: JOIN iil_vertical v ON v.iil_vertical_id = e.fk_iil_vertical_id."
+  - "To get sales by vertical: JOIN sts_dsr_sales s ON s.fk_iil_vertical_id = v.iil_vertical_id."
+  - "To get the vertical head's name: JOIN employee h ON h.employeeid = v.iil_vertical_hod_id."

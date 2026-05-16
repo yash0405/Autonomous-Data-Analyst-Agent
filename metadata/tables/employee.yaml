@@ -1,0 +1,273 @@
+table: employee
+description: |
+  Master roster of employees in the organization. Each row represents one
+  employee with their identity, role, department, manager, and lifecycle dates.
+business_purpose: Answers "who works/worked here, in what role, under whom, and when did they join or leave."
+grain: one row per employee (one person on the payroll)
+estimated_rows: ~1000
+primary_key: employeeid
+foreign_keys:
+  - column: managerid
+    references: employee.employeeid
+    relationship: many-to-one  # self-referencing manager hierarchy
+  - column: fk_iil_vertical_id
+    references: iil_vertical.iil_vertical_id
+    relationship: many-to-one
+  - column: fk_iil_sub_vertical_id
+    references: iil_vertical.iil_vertical_id  # uncertain
+    relationship: many-to-one
+  - column: fk_buddy_employee_id
+    references: employee.employeeid  # uncertain (self-ref)
+    relationship: many-to-one
+  - column: fk_employee_master_id
+    references: employee.employeeid  # uncertain
+    relationship: many-to-one
+columns:
+  - name: employeeid
+    type: INTEGER
+    description: Unique identifier for the employee.
+    jargon_aliases: ["employee id", "emp id", "staff id", "person id"]
+    is_status_code: false
+    needs_mapping: false
+  - name: employeename
+    type: TEXT
+    description: Full name of the employee.
+    jargon_aliases: ["name", "employee name", "full name", "staff name", "rep name"]
+    is_status_code: false
+    needs_mapping: false
+  - name: designation
+    type: TEXT
+    description: Free-text job title of the employee.
+    jargon_aliases: ["title", "job title", "role", "position"]
+    is_status_code: false
+    needs_mapping: false
+  - name: joiningdate
+    type: TEXT
+    description: Date the employee joined; stored as TEXT in "DD/MM/YY HH:MM" format — needs casting for date math.
+    jargon_aliases: ["joining date", "date of joining", "DOJ", "start date", "hire date"]
+    is_status_code: false
+    needs_mapping: false
+  - name: dateleft
+    type: TEXT
+    description: Date the employee left the company; TEXT "DD/MM/YY HH:MM" — needs casting. Null/empty if still active.
+    jargon_aliases: ["date left", "exit date", "leaving date", "last working day", "LWD", "termination date"]
+    is_status_code: false
+    needs_mapping: false
+  - name: working
+    type: INTEGER
+    description: Flag indicating whether the employee is currently active.
+    jargon_aliases: ["active", "is working", "still working", "current employee", "active flag"]
+    is_status_code: true
+    needs_mapping: true
+  - name: prefrence
+    type: TEXT
+    description: Preference attribute for the employee (purpose unclear from name).
+    jargon_aliases: ["preference", "pref"]
+    is_status_code: false
+    needs_mapping: false
+  - name: managerid
+    type: INTEGER
+    description: Employee ID of this employee's reporting manager (self-reference to employee.employeeid).
+    jargon_aliases: ["manager", "reporting manager", "boss", "supervisor", "reports to", "manager id"]
+    is_status_code: false
+    needs_mapping: false
+  - name: iil_user_id
+    type: INTEGER
+    description: Internal IIL user identifier for the employee.
+    jargon_aliases: ["user id", "login id", "system user id"]
+    is_status_code: false
+    needs_mapping: false
+  - name: fk_iil_dept_id
+    type: INTEGER
+    description: Foreign key to the employee's department.
+    jargon_aliases: ["department id", "dept id", "department"]
+    is_status_code: false
+    needs_mapping: false
+  - name: iil_dept_name
+    type: TEXT
+    description: Denormalized department name.
+    jargon_aliases: ["department", "dept", "department name", "division"]
+    is_status_code: false
+    needs_mapping: false
+  - name: fk_iil_subdept_id
+    type: INTEGER
+    description: Foreign key to the employee's sub-department.
+    jargon_aliases: ["sub-department id", "subdept id"]
+    is_status_code: false
+    needs_mapping: false
+  - name: iil_subdept_name
+    type: TEXT
+    description: Denormalized sub-department name.
+    jargon_aliases: ["sub-department", "sub dept", "subdepartment", "team"]
+    is_status_code: false
+    needs_mapping: false
+  - name: fk_iil_designation_id
+    type: INTEGER
+    description: Foreign key to standardized designation master.
+    jargon_aliases: ["designation id", "role id", "title id"]
+    is_status_code: false
+    needs_mapping: false
+  - name: iil_designation_name
+    type: TEXT
+    description: Standardized designation name (e.g. BDE, BM, RM, ZM).
+    jargon_aliases: ["designation", "role", "level", "grade name", "rank"]
+    is_status_code: false
+    needs_mapping: false
+  - name: fk_iil_func_area_id
+    type: INTEGER
+    description: Foreign key to the functional area the employee belongs to.
+    jargon_aliases: ["function id", "functional area id", "func area"]
+    is_status_code: false
+    needs_mapping: false
+  - name: iil_func_area_name
+    type: TEXT
+    description: Name of the functional area (e.g. Sales, Service).
+    jargon_aliases: ["functional area", "function", "func area", "vertical function"]
+    is_status_code: false
+    needs_mapping: false
+  - name: employee_role
+    type: INTEGER
+    description: Coded role classification of the employee.
+    jargon_aliases: ["role", "employee role", "role type", "category"]
+    is_status_code: true
+    needs_mapping: true
+  - name: fk_iil_comp_location_id
+    type: INTEGER
+    description: Foreign key to the office/branch location where the employee is based.
+    jargon_aliases: ["location id", "office id", "branch id", "city id"]
+    is_status_code: false
+    needs_mapping: false
+  - name: ispool
+    type: INTEGER
+    description: Flag indicating whether the employee belongs to a shared pool.
+    jargon_aliases: ["pool", "is pool", "in pool", "pool employee", "shared resource"]
+    is_status_code: true
+    needs_mapping: true
+  - name: fk_iil_vertical_id
+    type: INTEGER
+    description: Foreign key to the vertical (business line) the employee is mapped to.
+    jargon_aliases: ["vertical", "vertical id", "business line", "BU"]
+    is_status_code: false
+    needs_mapping: false
+  - name: fk_iil_sub_vertical_id
+    type: INTEGER
+    description: Foreign key to the sub-vertical.
+    jargon_aliases: ["sub vertical", "sub-vertical id", "sub BU"]
+    is_status_code: false
+    needs_mapping: false
+  - name: fk_iil_egroup_id
+    type: INTEGER
+    description: Foreign key to the employee group master.
+    jargon_aliases: ["employee group", "egroup", "group id"]
+    is_status_code: false
+    needs_mapping: false
+  - name: employee_mod_date
+    type: TEXT
+    description: When the employee record was last modified; TEXT "DD/MM/YY HH:MM" — needs casting.
+    jargon_aliases: ["modified date", "last modified", "updated on"]
+    is_status_code: false
+    needs_mapping: false
+  - name: fk_iil_partner_id
+    type: INTEGER
+    description: Foreign key to a partner organization if employee belongs to one.
+    jargon_aliases: ["partner id", "vendor partner", "outsourced partner"]
+    is_status_code: false
+    needs_mapping: false
+  - name: partner_employee_id
+    type: TEXT
+    description: Employee ID as known to the partner.
+    jargon_aliases: ["partner emp id", "external employee id"]
+    is_status_code: false
+    needs_mapping: false
+  - name: employee_gender
+    type: TEXT
+    description: Gender of the employee (M/F/other code).
+    jargon_aliases: ["gender", "sex", "male/female"]
+    is_status_code: true
+    needs_mapping: true
+  - name: fk_buddy_employee_id
+    type: INTEGER
+    description: Employee ID of the assigned buddy/mentor.
+    jargon_aliases: ["buddy", "mentor", "buddy id", "onboarding buddy"]
+    is_status_code: false
+    needs_mapping: false
+  - name: fk_employee_master_id
+    type: INTEGER
+    description: Reference to a master employee record (used for re-hires or duplicates).
+    jargon_aliases: ["master employee id", "parent employee"]
+    is_status_code: false
+    needs_mapping: false
+  - name: employee_updated_date
+    type: TEXT
+    description: Last update timestamp; TEXT "DD/MM/YY HH:MM" — needs casting.
+    jargon_aliases: ["updated date", "last update", "modified on"]
+    is_status_code: false
+    needs_mapping: false
+  - name: employee_updated_by
+    type: INTEGER
+    description: Employee ID of the user who last updated this record.
+    jargon_aliases: ["updated by", "last updated by", "modified by"]
+    is_status_code: false
+    needs_mapping: false
+  - name: employee_updated_by_screen
+    type: TEXT
+    description: Application screen from which the record was last updated.
+    jargon_aliases: ["update source", "screen", "updated from"]
+    is_status_code: false
+    needs_mapping: false
+  - name: fk_c2c_vendor_id
+    type: INTEGER
+    description: Foreign key to click-to-call vendor used by this employee.
+    jargon_aliases: ["c2c vendor", "click to call vendor", "calling vendor"]
+    is_status_code: false
+    needs_mapping: false
+  - name: enable_inhouse_c2c
+    type: INTEGER
+    description: Flag indicating whether in-house click-to-call is enabled for this employee.
+    jargon_aliases: ["inhouse c2c", "c2c enabled", "click to call enabled"]
+    is_status_code: true
+    needs_mapping: true
+  - name: intern_date_left
+    type: TEXT
+    description: Date when the employee finished their internship; TEXT — needs casting.
+    jargon_aliases: ["intern exit date", "internship end date"]
+    is_status_code: false
+    needs_mapping: false
+  - name: intern_joining_date
+    type: TEXT
+    description: Date the employee started as an intern; TEXT — needs casting.
+    jargon_aliases: ["intern start date", "internship joining date"]
+    is_status_code: false
+    needs_mapping: false
+  - name: ilead_enrollment_year
+    type: INTEGER
+    description: Year of enrollment in the iLead program.
+    jargon_aliases: ["ilead year", "enrollment year", "leadership program year"]
+    is_status_code: false
+    needs_mapping: false
+  - name: ilead_duration
+    type: INTEGER
+    description: Duration (in months/years) of the iLead program for this employee.
+    jargon_aliases: ["ilead duration", "program duration"]
+    is_status_code: false
+    needs_mapping: false
+  - name: employee_grade
+    type: TEXT
+    description: Pay grade or band of the employee.
+    jargon_aliases: ["grade", "band", "pay grade", "level", "seniority"]
+    is_status_code: true
+    needs_mapping: true
+common_user_questions:
+  - "How many active employees do we have right now?"
+  - "List all employees in the Sales vertical who joined after 1 Jan 2025."
+  - "Who reports to manager EMP123, and how many calls did each of them log last month?"   # join sts_dsr_call
+  - "Show me a headcount breakdown by department and designation."
+  - "Which employees left in the last 90 days?"
+  - "For each Business Manager, how many verified meetings did their team produce?"   # join sts_dsr_meeting
+  - "Which vertical has the most employees?"
+join_recipes:
+  - "To get an employee's manager name: JOIN employee e ON e.managerid = m.employeeid (alias m for manager row)."
+  - "To get an employee with their vertical name: JOIN iil_vertical v ON v.iil_vertical_id = e.fk_iil_vertical_id."
+  - "To attribute calls to a rep: JOIN sts_dsr_call c ON c.sts_dsr_call_by = e.employeeid."
+  - "To attribute meetings to a rep: JOIN sts_dsr_meeting m ON m.sts_dsr_meeting_by = e.employeeid."
+  - "To attribute sales to a rep: JOIN sts_dsr_sales s ON s.sts_dsr_sales_by = e.employeeid."

@@ -1,0 +1,233 @@
+table: sts_dsr_meeting
+description: |
+  Daily Sales Report log of face-to-face or virtual meetings with prospects.
+  Each row is one meeting conducted by an employee with a company.
+business_purpose: Answers "which meetings happened, who attended, were they verified by the manager, and what was the outcome."
+grain: one row per meeting (one employee, one company, one date)
+estimated_rows: ~1000
+primary_key: sts_dsr_meeting_id
+foreign_keys:
+  - column: sts_dsr_meeting_by
+    references: employee.employeeid
+    relationship: many-to-one
+  - column: withmgr_employee_id
+    references: employee.employeeid
+    relationship: many-to-one
+  - column: fk_sts_dsr_call_id
+    references: sts_dsr_call.sts_dsr_call_id
+    relationship: one-to-one  # uncertain (could be many-to-one if a meeting can be rescheduled from one call)
+  - column: fk_sts_company_id
+    references: company.id  # uncertain — company master not in scope
+    relationship: many-to-one
+columns:
+  - name: sts_dsr_meeting_id
+    type: INTEGER
+    description: Unique identifier for the meeting record.
+    jargon_aliases: ["meeting id", "meet id", "appointment id"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_meeting_entrydate
+    type: TEXT
+    description: When the meeting record was created; TEXT "DD/MM/YY HH:MM" — needs casting.
+    jargon_aliases: ["entry date", "logged date", "meeting logged on", "created on"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_meeting_date
+    type: TEXT
+    description: Actual date the meeting took place; TEXT — needs casting.
+    jargon_aliases: ["meeting date", "meet date", "appointment date", "date of meeting"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_meeting_result
+    type: INTEGER
+    description: Coded outcome of the meeting (positive/negative/follow-up).
+    jargon_aliases: ["meeting result", "meeting outcome", "meet result", "what happened in meeting"]
+    is_status_code: true
+    needs_mapping: true
+  - name: sts_dsr_meeting_by
+    type: INTEGER
+    description: Employee ID of the rep who conducted the meeting.
+    jargon_aliases: ["met by", "meeting by", "conducted by", "rep", "salesperson"]
+    is_status_code: false
+    needs_mapping: false
+  - name: fk_sts_dsr_call_id
+    type: INTEGER
+    description: Foreign key linking back to the originating call.
+    jargon_aliases: ["call id", "originating call", "linked call"]
+    is_status_code: false
+    needs_mapping: false
+  - name: fk_sts_company_id
+    type: INTEGER
+    description: Foreign key to the prospect/customer company.
+    jargon_aliases: ["company", "client", "company id", "account"]
+    is_status_code: false
+    needs_mapping: false
+  - name: service_name
+    type: TEXT
+    description: Service or product discussed in the meeting.
+    jargon_aliases: ["service", "product", "offering"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_meeting_purpose
+    type: INTEGER
+    description: Coded purpose of the meeting (demo/closing/intro/etc.).
+    jargon_aliases: ["meeting purpose", "purpose", "reason for meeting", "meeting type"]
+    is_status_code: true
+    needs_mapping: true
+  - name: sts_dsr_meeting_by_funcarea_id
+    type: INTEGER
+    description: Functional area of the rep conducting the meeting.
+    jargon_aliases: ["function area", "rep function"]
+    is_status_code: false
+    needs_mapping: false
+  - name: withmgr_or_alone
+    type: INTEGER
+    description: Coded flag — was the meeting done alone or with a manager.
+    jargon_aliases: ["alone or with manager", "joint meeting", "with manager", "solo meeting", "joint visit"]
+    is_status_code: true
+    needs_mapping: true
+  - name: withmgr_employee_id
+    type: INTEGER
+    description: Employee ID of the manager accompanying the meeting, if any.
+    jargon_aliases: ["accompanying manager", "joint visit manager", "manager in meeting"]
+    is_status_code: false
+    needs_mapping: false
+  - name: withmgr_func_area_id
+    type: INTEGER
+    description: Functional area of the accompanying manager.
+    jargon_aliases: ["manager function area"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_service_type
+    type: INTEGER
+    description: Coded type of service involved in the meeting.
+    jargon_aliases: ["service type", "service category"]
+    is_status_code: true
+    needs_mapping: true
+  - name: sts_dsr_meeting_status
+    type: INTEGER
+    description: Coded current status of the meeting (active/cancelled/etc.).
+    jargon_aliases: ["meeting status", "meet status", "meeting state"]
+    is_status_code: true
+    needs_mapping: true
+  - name: sts_dsr_meeting_verify_reason
+    type: INTEGER
+    description: Coded reason associated with the verification decision.
+    jargon_aliases: ["verify reason", "verification reason", "rejection reason", "why verified"]
+    is_status_code: true
+    needs_mapping: true
+  - name: sts_dsr_meeting_verify_date
+    type: TEXT
+    description: When the meeting was verified by the manager; TEXT — needs casting.
+    jargon_aliases: ["verify date", "verification date", "approved on", "verified on"]
+    is_status_code: false
+    needs_mapping: false
+  - name: signoff_status
+    type: INTEGER
+    description: Coded sign-off status from the customer or manager.
+    jargon_aliases: ["signoff", "sign off status", "signed off", "approval"]
+    is_status_code: true
+    needs_mapping: true
+  - name: sts_dsr_meeting_updated_ip
+    type: TEXT
+    description: IP address from which the meeting record was last updated.
+    jargon_aliases: ["update ip", "ip address"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_meeting_updated_office
+    type: INTEGER
+    description: Office location from which the update was made.
+    jargon_aliases: ["updated office", "office id"]
+    is_status_code: false
+    needs_mapping: false
+  - name: fk_sts_comp_child_id
+    type: INTEGER
+    description: Foreign key to the child/branch entity of the company.
+    jargon_aliases: ["company branch", "branch id"]
+    is_status_code: false
+    needs_mapping: false
+  - name: updateed_through
+    type: INTEGER
+    description: Coded channel through which the meeting was logged/updated.
+    jargon_aliases: ["update channel", "logged via", "update source"]
+    is_status_code: true
+    needs_mapping: true
+  - name: sts_dsr_meet_mod_date
+    type: TEXT
+    description: Last modification timestamp; TEXT — needs casting.
+    jargon_aliases: ["modified date", "last updated"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_meeting_verify_status
+    type: INTEGER
+    description: Coded manager verification status of the meeting (verified/pending/rejected).
+    jargon_aliases: ["verified meets", "verified meetings", "approved meets", "confirmed meetings", "verified appointments", "meeting verification", "verify status", "approval status of meeting", "meeting approved", "meeting verified"]
+    is_status_code: true
+    needs_mapping: true
+  - name: sts_dsr_meeting_mode
+    type: INTEGER
+    description: Coded mode of meeting (in-person, virtual, phone).
+    jargon_aliases: ["mode", "meeting mode", "in person", "virtual", "online meeting", "physical meeting", "F2F"]
+    is_status_code: true
+    needs_mapping: true
+  - name: virtual_meet_start_time
+    type: TEXT
+    description: Start time of the virtual meeting; TEXT — needs casting.
+    jargon_aliases: ["virtual start time", "online start time", "meeting start"]
+    is_status_code: false
+    needs_mapping: false
+  - name: virtual_meet_end_time
+    type: TEXT
+    description: End time of the virtual meeting; TEXT — needs casting.
+    jargon_aliases: ["virtual end time", "online end time", "meeting end"]
+    is_status_code: false
+    needs_mapping: false
+  - name: virtual_meet_screen_share_time
+    type: INTEGER
+    description: Seconds of screen sharing during the virtual meeting.
+    jargon_aliases: ["screen share time", "screen sharing", "share duration"]
+    is_status_code: false
+    needs_mapping: false
+  - name: no_of_participants
+    type: INTEGER
+    description: Number of participants in the virtual meeting.
+    jargon_aliases: ["participants", "attendees", "headcount in meeting", "number of attendees"]
+    is_status_code: false
+    needs_mapping: false
+  - name: video_meet_duration_sec
+    type: INTEGER
+    description: Total duration of the video meeting in seconds.
+    jargon_aliases: ["video duration", "meeting duration", "online meet length", "call length"]
+    is_status_code: false
+    needs_mapping: false
+  - name: fk_sts_dsr_auth_id
+    type: INTEGER
+    description: Foreign key to the authentication/auth record for the meeting.
+    jargon_aliases: ["auth id", "authentication id"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_meet_longitude
+    type: NUMERIC
+    description: Longitude where meeting was logged (GPS).
+    jargon_aliases: ["longitude", "geo longitude", "GPS long"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_meet_latitude
+    type: NUMERIC
+    description: Latitude where meeting was logged (GPS).
+    jargon_aliases: ["latitude", "geo latitude", "GPS lat"]
+    is_status_code: false
+    needs_mapping: false
+common_user_questions:
+  - "How many verified meetings did each rep produce last month?"
+  - "Show me all virtual meetings longer than 30 minutes."
+  - "Which meetings were done jointly with a manager?"
+  - "List verified meetings along with the rep's name and department."   # join employee
+  - "Show meetings by vertical for the last quarter."   # join employee -> iil_vertical
+  - "Which calls converted into a verified meeting?"   # join sts_dsr_call
+  - "What is the rejection rate of meetings by reason code?"
+join_recipes:
+  - "To name the rep who conducted the meeting: JOIN employee e ON e.employeeid = m.sts_dsr_meeting_by."
+  - "To get the originating call: JOIN sts_dsr_call c ON c.sts_dsr_call_id = m.fk_sts_dsr_call_id."
+  - "To get meetings by vertical name: JOIN employee e ON e.employeeid = m.sts_dsr_meeting_by JOIN iil_vertical v ON v.iil_vertical_id = e.fk_iil_vertical_id."
+  - "To see meetings that produced sales: JOIN sts_dsr_sales s ON s.fk_sts_company_id = m.fk_sts_company_id AND s.sts_dsr_sales_by = m.sts_dsr_meeting_by."

@@ -1,0 +1,482 @@
+table: sts_dsr_sales
+description: |
+  Daily Sales Report log of sales/deal entries. Each row represents one sale
+  or deal logged by an employee for a company, including price, approval, and
+  manager-prospect status.
+business_purpose: Answers "what deals were closed, by whom, at what price, and through what approval stage."
+grain: one row per sale entry (one employee, one company, one transaction)
+estimated_rows: ~1000
+primary_key: sts_dsr_sales_id
+foreign_keys:
+  - column: sts_dsr_sales_by
+    references: employee.employeeid
+    relationship: many-to-one
+  - column: withmgr_employee_id
+    references: employee.employeeid
+    relationship: many-to-one
+  - column: dsr_mgr_id
+    references: employee.employeeid
+    relationship: many-to-one
+  - column: bm_id
+    references: employee.employeeid
+    relationship: many-to-one
+  - column: rm_id
+    references: employee.employeeid
+    relationship: many-to-one
+  - column: zm_id
+    references: employee.employeeid
+    relationship: many-to-one
+  - column: hot_approved_by_bm
+    references: employee.employeeid
+    relationship: many-to-one
+  - column: bm_status_changed_by
+    references: employee.employeeid
+    relationship: many-to-one
+  - column: mgr_status_changed_by
+    references: employee.employeeid
+    relationship: many-to-one
+  - column: sts_dsr_sales_assign_to
+    references: employee.employeeid
+    relationship: many-to-one
+  - column: sts_dsr_sales_approval_by
+    references: employee.employeeid
+    relationship: many-to-one
+  - column: trainee_id
+    references: employee.employeeid
+    relationship: many-to-one
+  - column: fk_iil_vertical_id
+    references: iil_vertical.iil_vertical_id
+    relationship: many-to-one
+  - column: fk_sts_company_id
+    references: company.id  # uncertain — company master not in scope
+    relationship: many-to-one
+columns:
+  - name: sts_dsr_sales_id
+    type: INTEGER
+    description: Unique identifier for the sale entry.
+    jargon_aliases: ["sale id", "sales id", "deal id", "transaction id"]
+    is_status_code: false
+    needs_mapping: false
+  - name: fk_sts_company_id
+    type: INTEGER
+    description: Foreign key to the customer company.
+    jargon_aliases: ["company", "client", "customer id", "account"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_sales_by
+    type: INTEGER
+    description: Employee ID of the rep who logged the sale.
+    jargon_aliases: ["sold by", "sales by", "rep", "closed by", "salesperson"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_sales_entrydate
+    type: TEXT
+    description: When the sale entry was logged; TEXT "DD/MM/YY HH:MM" — needs casting.
+    jargon_aliases: ["entry date", "logged date", "sale logged on"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_sales_date
+    type: TEXT
+    description: Actual sale date; TEXT — needs casting.
+    jargon_aliases: ["sale date", "date of sale", "deal date", "closing date"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_sales_type
+    type: INTEGER
+    description: Coded type of sale (new/renewal/upgrade).
+    jargon_aliases: ["sale type", "deal type", "type of sale"]
+    is_status_code: true
+    needs_mapping: true
+  - name: sts_dsr_sales_source
+    type: INTEGER
+    description: Coded source/origin of the sale lead.
+    jargon_aliases: ["lead source", "source", "deal source", "lead origin"]
+    is_status_code: true
+    needs_mapping: true
+  - name: sts_dsr_sales_by_funcarea_id
+    type: INTEGER
+    description: Functional area of the rep who closed the sale.
+    jargon_aliases: ["function area", "rep function"]
+    is_status_code: false
+    needs_mapping: false
+  - name: withmgr_or_alone
+    type: INTEGER
+    description: Coded flag — sale closed solo or with manager.
+    jargon_aliases: ["alone or with manager", "joint deal", "with manager", "joint closing"]
+    is_status_code: true
+    needs_mapping: true
+  - name: withmgr_employee_id
+    type: INTEGER
+    description: Employee ID of the accompanying manager during sale.
+    jargon_aliases: ["accompanying manager", "joint sale manager"]
+    is_status_code: false
+    needs_mapping: false
+  - name: withmgr_func_area_id
+    type: INTEGER
+    description: Functional area of the accompanying manager.
+    jargon_aliases: ["manager function area"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_sales_status
+    type: INTEGER
+    description: Coded current status of the sale (pending/closed/cancelled).
+    jargon_aliases: ["sale status", "deal status", "sales state"]
+    is_status_code: true
+    needs_mapping: true
+  - name: sts_dsr_sales_meetingwith
+    type: INTEGER
+    description: Identifier of the contact person at the company.
+    jargon_aliases: ["sold to", "contact person", "buyer contact"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_sales_price
+    type: NUMERIC
+    description: Sale price/value (amount).
+    jargon_aliases: ["price", "amount", "sale value", "deal value", "revenue", "deal size", "ticket size", "order value"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_sales_presence
+    type: INTEGER
+    description: Coded flag for who was present at the sale (e.g. with-customer, virtual).
+    jargon_aliases: ["presence", "sale presence", "in person sale"]
+    is_status_code: true
+    needs_mapping: true
+  - name: sts_dsr_sales_decision_flag
+    type: INTEGER
+    description: Coded decision flag for the sale (hot/cold/needs follow-up).
+    jargon_aliases: ["decision flag", "decision", "hot deal", "warm deal", "cold deal", "deal temperature", "lead quality"]
+    is_status_code: true
+    needs_mapping: true
+  - name: sts_dsr_sales_mgr_status
+    type: INTEGER
+    description: Coded manager review status of the sale (approved/rejected/pending).
+    jargon_aliases: ["manager status", "mgr status", "manager approval", "approved by manager", "rejected by manager", "manager review"]
+    is_status_code: true
+    needs_mapping: true
+  - name: mgr_status_changed_by
+    type: INTEGER
+    description: Employee ID who last changed the manager status.
+    jargon_aliases: ["status changed by", "manager status changed by"]
+    is_status_code: false
+    needs_mapping: false
+  - name: mgr_status_changed_date
+    type: TEXT
+    description: When the manager status was last changed; TEXT — needs casting.
+    jargon_aliases: ["status changed date", "manager status date"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_sales_mgr_lead_date
+    type: TEXT
+    description: Date the manager flagged this as a lead; TEXT — needs casting.
+    jargon_aliases: ["mgr lead date", "manager lead date"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_sales_mgr_lead_time
+    type: TEXT
+    description: Time component of manager lead flagging.
+    jargon_aliases: ["mgr lead time", "manager lead time"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_sales_freelist_status
+    type: INTEGER
+    description: Coded freelist status of the sale.
+    jargon_aliases: ["freelist status", "free listing status"]
+    is_status_code: true
+    needs_mapping: true
+  - name: sts_dsr_sales_biztype_ids
+    type: TEXT
+    description: Comma-separated list of business-type IDs for the deal.
+    jargon_aliases: ["business type", "biz type", "industry"]
+    is_status_code: false
+    needs_mapping: false
+  - name: fk_proforma_id
+    type: INTEGER
+    description: Foreign key to the proforma invoice linked to the sale.
+    jargon_aliases: ["proforma", "PI", "proforma invoice"]
+    is_status_code: false
+    needs_mapping: false
+  - name: fk_ar_recpt_id
+    type: INTEGER
+    description: Foreign key to the AR receipt for the payment.
+    jargon_aliases: ["AR receipt", "receipt id", "payment receipt"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_sales_assign_to
+    type: INTEGER
+    description: Employee ID this sale is currently assigned to for follow-through.
+    jargon_aliases: ["assigned to", "owner", "current owner", "deal owner"]
+    is_status_code: false
+    needs_mapping: false
+  - name: bm_prospect_status
+    type: INTEGER
+    description: Coded prospect classification given by the Business Manager (hot/warm/cold).
+    jargon_aliases: ["BM prospect status", "business manager prospect", "BM rating", "BM hot prospect", "BM warm", "BM cold", "BM lead quality", "BM grade"]
+    is_status_code: true
+    needs_mapping: true
+  - name: dsr_mgr_id
+    type: INTEGER
+    description: Employee ID of the DSR manager.
+    jargon_aliases: ["DSR manager", "dsr mgr"]
+    is_status_code: false
+    needs_mapping: false
+  - name: dsr_emp_trail
+    type: TEXT
+    description: Trail of employees who handled the DSR (history/audit).
+    jargon_aliases: ["employee trail", "handler history", "ownership trail"]
+    is_status_code: false
+    needs_mapping: false
+  - name: dsr_location_id
+    type: INTEGER
+    description: Location identifier of the sale.
+    jargon_aliases: ["location", "branch", "office", "city"]
+    is_status_code: false
+    needs_mapping: false
+  - name: bm_id
+    type: INTEGER
+    description: Employee ID of the Business Manager.
+    jargon_aliases: ["BM", "business manager", "BM id"]
+    is_status_code: false
+    needs_mapping: false
+  - name: dsr_entrydate_nsd_report
+    type: TEXT
+    description: NSD-report-specific entry date snapshot; TEXT — needs casting.
+    jargon_aliases: ["NSD entry date", "NSD report date"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_deleted
+    type: INTEGER
+    description: Soft-delete flag for the sale record.
+    jargon_aliases: ["deleted", "is deleted", "removed", "soft deleted"]
+    is_status_code: true
+    needs_mapping: true
+  - name: rm_id
+    type: INTEGER
+    description: Employee ID of the Regional Manager.
+    jargon_aliases: ["RM", "regional manager", "RM id"]
+    is_status_code: false
+    needs_mapping: false
+  - name: zm_id
+    type: INTEGER
+    description: Employee ID of the Zonal Manager.
+    jargon_aliases: ["ZM", "zonal manager", "ZM id"]
+    is_status_code: false
+    needs_mapping: false
+  - name: live_emp_trail
+    type: TEXT
+    description: Live trail of current owners/handlers.
+    jargon_aliases: ["live trail", "current owner trail"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_sales_updated_ip
+    type: TEXT
+    description: IP address of the last update.
+    jargon_aliases: ["update IP", "IP address"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_sales_updated_office
+    type: INTEGER
+    description: Office where the sale was last updated.
+    jargon_aliases: ["updated office"]
+    is_status_code: false
+    needs_mapping: false
+  - name: hot_approved_by_bm
+    type: INTEGER
+    description: Employee ID of the BM who approved the deal as hot.
+    jargon_aliases: ["hot approved by", "BM hot approval", "approved hot by"]
+    is_status_code: false
+    needs_mapping: false
+  - name: hot_approved_by_bm_date
+    type: TEXT
+    description: Date BM approved deal as hot; TEXT — needs casting.
+    jargon_aliases: ["hot approved date", "BM approval date"]
+    is_status_code: false
+    needs_mapping: false
+  - name: bm_status_changed_by
+    type: INTEGER
+    description: Employee ID who last changed the BM status.
+    jargon_aliases: ["BM status changed by"]
+    is_status_code: false
+    needs_mapping: false
+  - name: bm_status_changed_date
+    type: TEXT
+    description: When BM status was last changed; TEXT — needs casting.
+    jargon_aliases: ["BM status changed date"]
+    is_status_code: false
+    needs_mapping: false
+  - name: updateed_through
+    type: INTEGER
+    description: Coded channel through which the sale was updated.
+    jargon_aliases: ["update channel", "logged via", "update source"]
+    is_status_code: true
+    needs_mapping: true
+  - name: fk_custtype_id
+    type: INTEGER
+    description: Foreign key to the customer-type master.
+    jargon_aliases: ["customer type", "client type"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_meet_latitude
+    type: NUMERIC
+    description: Latitude where sale was logged (GPS).
+    jargon_aliases: ["latitude", "GPS lat"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_meet_longitude
+    type: NUMERIC
+    description: Longitude where sale was logged (GPS).
+    jargon_aliases: ["longitude", "GPS long"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_sales_approval_status
+    type: INTEGER
+    description: Coded approval status of the sale (approved/rejected/pending).
+    jargon_aliases: ["approval status", "approved", "rejected", "sale approval", "deal approval", "sales approved", "pending approval"]
+    is_status_code: true
+    needs_mapping: true
+  - name: sts_dsr_sales_approval_date
+    type: TEXT
+    description: When the sale was approved; TEXT — needs casting.
+    jargon_aliases: ["approval date", "approved on", "sale approved date"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_sales_approval_by
+    type: INTEGER
+    description: Employee ID of the approver.
+    jargon_aliases: ["approved by", "approver", "sales approved by"]
+    is_status_code: false
+    needs_mapping: false
+  - name: fk_sts_dsr_rejection_id
+    type: INTEGER
+    description: Foreign key to the rejection master if sale was rejected.
+    jargon_aliases: ["rejection reason", "rejection id", "rejection code"]
+    is_status_code: false
+    needs_mapping: false
+  - name: app_installed_date
+    type: TEXT
+    description: Date the customer installed the app; TEXT — needs casting.
+    jargon_aliases: ["app install date", "app installed on"]
+    is_status_code: false
+    needs_mapping: false
+  - name: app_tp
+    type: INTEGER
+    description: Coded touch-point flag for app install.
+    jargon_aliases: ["app touchpoint", "app TP"]
+    is_status_code: true
+    needs_mapping: true
+  - name: brochure_collected_date
+    type: TEXT
+    description: Date the brochure was collected from customer; TEXT — needs casting.
+    jargon_aliases: ["brochure date", "brochure collected on"]
+    is_status_code: false
+    needs_mapping: false
+  - name: brochure_status
+    type: INTEGER
+    description: Coded status of brochure collection.
+    jargon_aliases: ["brochure status", "brochure collected"]
+    is_status_code: true
+    needs_mapping: true
+  - name: brochure_tp
+    type: INTEGER
+    description: Coded touch-point flag for brochure.
+    jargon_aliases: ["brochure touchpoint", "brochure TP"]
+    is_status_code: true
+    needs_mapping: true
+  - name: product_approved_date
+    type: TEXT
+    description: When the customer's products were approved; TEXT — needs casting.
+    jargon_aliases: ["product approval date", "products approved on"]
+    is_status_code: false
+    needs_mapping: false
+  - name: total_products_counts
+    type: INTEGER
+    description: Total number of products onboarded for the customer.
+    jargon_aliases: ["total products", "product count", "number of products"]
+    is_status_code: false
+    needs_mapping: false
+  - name: approved_photo_product_counts
+    type: INTEGER
+    description: Number of products with approved photos.
+    jargon_aliases: ["approved photos", "photos approved", "approved product photos"]
+    is_status_code: false
+    needs_mapping: false
+  - name: rejected_photo_product_counts
+    type: INTEGER
+    description: Number of products with rejected photos.
+    jargon_aliases: ["rejected photos", "photos rejected"]
+    is_status_code: false
+    needs_mapping: false
+  - name: prod_with_price_cnt
+    type: INTEGER
+    description: Number of products that have a price set.
+    jargon_aliases: ["products with price", "priced products"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_sales_mod_date
+    type: TEXT
+    description: Last modification timestamp of the sale; TEXT — needs casting.
+    jargon_aliases: ["modified date", "last updated"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_location_accuracy
+    type: NUMERIC
+    description: Accuracy radius of the recorded GPS location, in meters.
+    jargon_aliases: ["GPS accuracy", "location accuracy"]
+    is_status_code: false
+    needs_mapping: false
+  - name: low_quality_prod_count
+    type: INTEGER
+    description: Number of products flagged as low quality.
+    jargon_aliases: ["low quality products", "poor quality products"]
+    is_status_code: false
+    needs_mapping: false
+  - name: vc_treasure_point
+    type: INTEGER
+    description: Treasure points earned via video calling (gamification metric).
+    jargon_aliases: ["treasure points", "VC points", "video call points", "incentive points"]
+    is_status_code: false
+    needs_mapping: false
+  - name: fk_sts_dsr_feedback_master_id
+    type: INTEGER
+    description: Foreign key to standardized feedback master.
+    jargon_aliases: ["feedback master", "standard feedback"]
+    is_status_code: false
+    needs_mapping: false
+  - name: trainee_id
+    type: INTEGER
+    description: Employee ID of the trainee shadowing the sale, if any.
+    jargon_aliases: ["trainee", "shadow rep", "intern in deal"]
+    is_status_code: false
+    needs_mapping: false
+  - name: fk_iil_vertical_id
+    type: INTEGER
+    description: Vertical the sale belongs to.
+    jargon_aliases: ["vertical", "business line", "BU"]
+    is_status_code: false
+    needs_mapping: false
+  - name: sts_dsr_sales_end_date
+    type: TEXT
+    description: End/expiry date of the sold subscription/contract; TEXT — needs casting.
+    jargon_aliases: ["end date", "contract end", "subscription end", "validity end"]
+    is_status_code: false
+    needs_mapping: false
+  - name: fk_sts_dsr_auth_id
+    type: INTEGER
+    description: Foreign key to the auth record linked to the sale.
+    jargon_aliases: ["auth id", "authentication id"]
+    is_status_code: false
+    needs_mapping: false
+common_user_questions:
+  - "What is the total sales value closed last month, by rep?"
+  - "Show all hot prospects approved by BMs in the last 7 days."
+  - "Which sales are still pending manager approval?"
+  - "Rank reps by total deal value with their name and vertical."   # join employee + iil_vertical
+  - "How many sales each Regional Manager's team closed this quarter?"   # join employee on rm_id
+  - "Show deals whose preceding meeting was verified — total revenue per rep."   # join sts_dsr_meeting
+  - "Which sales were rejected and what was the rejection reason?"
+join_recipes:
+  - "To name the rep who closed the sale: JOIN employee e ON e.employeeid = s.sts_dsr_sales_by."
+  - "To get the Business Manager's name: JOIN employee bm ON bm.employeeid = s.bm_id."
+  - "To get the Regional Manager's name: JOIN employee rm ON rm.employeeid = s.rm_id."
+  - "To get sales by vertical name: JOIN iil_vertical v ON v.iil_vertical_id = s.fk_iil_vertical_id."
+  - "To link a sale to its meeting: JOIN sts_dsr_meeting m ON m.fk_sts_company_id = s.fk_sts_company_id AND m.sts_dsr_meeting_by = s.sts_dsr_sales_by."
+  - "To link a sale to its originating call: JOIN sts_dsr_call c ON c.fk_sts_company_id = s.fk_sts_company_id AND c.sts_dsr_call_by = s.sts_dsr_sales_by."
