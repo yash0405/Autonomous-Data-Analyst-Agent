@@ -50,7 +50,7 @@ columns:
     needs_mapping: false
   - name: redis_bucket
     type: TEXT
-    description: 'Hot-lead bucket / type tag carried from the Redis queue. Sample value: "dhlGst" (GST-verification bucket). Use LIKE patterns to filter by hotlead category.'
+    description: 'Hot-lead bucket / type tag carried from the Redis queue. Sample value: "dhlGst" (GST-verification bucket). Mixed-case TEXT — filter with ILIKE, not case-sensitive LIKE.'
     jargon_aliases: ["bucket", "hot lead type", "hotlead bucket", "lead category", "redis tag"]
     is_status_code: false
     needs_mapping: false
@@ -67,7 +67,7 @@ columns:
     jargon_aliases: ["disposition", "call disposition", "disposition code"]
     is_status_code: true
     needs_mapping: true
-    sql_hint: "To get the disposition name: JOIN iil_module_disposition d ON d.disposition_id = h.lead_disposition_id."
+    sql_hint: "Do NOT join iil_module_disposition (not in live DB). Resolve lead_disposition_id inline via the disposition_id.code_map in tables/iil_module_disposition.yaml (IN-list to filter, CASE to label). 'MDC Pitched' = IN (16, 52, 596)."
   - name: lead_call_status
     type: TEXT
     description: 'Top-level call outcome from the vendor. Observed values: "Answered" (lead picked up), "NotAnswered" (lead did not pick up).'
@@ -175,10 +175,10 @@ common_user_questions:
   - "How many voice-bot calls were attempted last week?"
   - "What is the answer rate by vendor (lead_bot_version)?"
   - "Meet-fix rate (lead_shl_trigger = 1) for answered calls in the last 30 days."
-  - "Top dispositions on voice-bot calls this month (join iil_module_disposition for the name)."
+  - "Top dispositions on voice-bot calls this month (resolve the name inline from the embedded iil_module_disposition code_map — do not join)."
   - "Pool-GLID vs unassigned-GLID volume in the last week."
   - "How many leads are still unprocessed (lead_processing_stage = 'U')?"
 join_recipes:
-  - "Resolve the disposition name: JOIN iil_module_disposition d ON d.disposition_id = h.lead_disposition_id."
+  - "Resolve the disposition name WITHOUT a join (iil_module_disposition is not in the live DB): translate lead_disposition_id via the embedded disposition_id.code_map — inline IN-list to filter, CASE to label."
   - "Link back to the unified call table: JOIN sts_dsr_call c ON c.sts_dsr_callid = h.fk_sts_dsr_call_id (LEFT JOIN — many rows have no callback write-back)."
   - "Attribute calls to a rep via the linked sts_dsr_call row: JOIN sts_dsr_call c ON c.sts_dsr_callid = h.fk_sts_dsr_call_id JOIN employee e ON e.employeeid = c.sts_dsr_call_by."

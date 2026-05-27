@@ -5,7 +5,11 @@ description: |
   by one user against one GLID (company lead identifier).
 business_purpose: Answers "who marked what disposition on which GLID, through which platform, and what was the outcome."
 grain: one row per call disposition update (one user, one GLID, one timestamp)
-estimated_rows: ~1000
+estimated_rows: large (an unbounded COUNT(*) hits the Redash statement timeout)
+# PERF: this is a big table. ALWAYS constrain it before scanning — filter on
+# sts_dsr_call_entrydate (a real timestamp) with an interval window, e.g.
+# `WHERE sts_dsr_call_entrydate >= NOW() - INTERVAL '3 days'`. Avoid unbounded
+# COUNT(*) / full-table scans or the query will time out.
 primary_key: sts_dsr_call_id
 foreign_keys:
   - column: sts_dsr_call_by
@@ -158,12 +162,19 @@ columns:
     needs_mapping: true
   - name: bl_call_result
     type: INTEGER
-    description: Disposition marked by the executive for a GLID. The code's human-readable description lives in the iil_module_disposition master table — JOIN to resolve.
-    jargon_aliases: ["BL result", "business line result", "disposition", "call disposition", "GLID disposition", "disposition marked"]
+    description: |
+      THE disposition the executive marked for a GLID (this is what "disposition
+      marked" / "MDC Pitched" / "Follow up" etc. refer to — NOT sts_dsr_call_result,
+      which is the connected/no-answer call outcome). Holds a disposition_id code.
+    jargon_aliases: ["BL result", "business line result", "disposition", "call disposition", "GLID disposition", "disposition marked", "MDC Pitched", "marked disposition"]
     is_status_code: true
     needs_mapping: true
-    lookup_table: iil_module_disposition
-    join_hint: "JOIN iil_module_disposition d ON d.<id_col> = c.bl_call_result to get the disposition description."
+    lookup_table: iil_module_disposition  # METADATA-ONLY (not in live DB) — resolve inline, do not JOIN
+    join_hint: |
+      Do NOT join iil_module_disposition (not present in the live DB). Resolve the
+      disposition NAME the user typed to its disposition_id code(s) using the
+      code_map embedded in metadata/tables/iil_module_disposition.yaml, then filter
+      bl_call_result with an inline IN-list. Note "MDC Pitched" = IN (16, 52, 596).
   - name: fk_sts_comp_child_id
     type: INTEGER
     description: Foreign key to the child/branch entity of the company.
@@ -172,11 +183,12 @@ columns:
     needs_mapping: false
   - name: updateed_through
     type: TEXT
-    description: Platform/channel that logged the disposition. Stored as a string pattern — use LIKE to filter.
+    description: Platform/channel that logged the disposition. TEXT pattern column. Values are stored UPPERCASE (NSDMERP, WEBERP-TELE, WEBERP-WINBACK, SALES VOICE AGENT) — filter with ILIKE, NOT case-sensitive LIKE (which returns 0).
     jargon_aliases: ["updated via", "update channel", "update source", "logged from", "platform", "MERP", "voice bot", "winback", "teledashboard", "weberp"]
     is_status_code: false
     needs_mapping: false
-    pattern_map:
+    sql_hint: "Use ILIKE with these patterns, never LIKE. e.g. updateed_through ILIKE '%weberp-tele%'."
+    pattern_map:    # match with ILIKE (case-insensitive) — live values are UPPERCASE
       "%MERP%": "NSD MERP app"
       "SALES VOICE AGENT": "NSD voice bot"
       "%Winback%": "Winback dashboard"

@@ -12,7 +12,22 @@ business_purpose: |
   call/lead-activity tables to translate a stored disposition_id into a
   human-readable label and to roll up child dispositions under their parents.
 grain: one row per (module × disposition) variant — i.e. per allowable disposition inside a given module
-estimated_rows: ~24 (per CSV snapshot supplied by data owner; live table not present in current connection)
+estimated_rows: 23 (full catalog embedded below as disposition_id.code_map)
+
+# -----------------------------------------------------------------------------
+# ⚠️  LIVE-DB STATUS: this table is NOT present in the current Redash connection.
+# A query that does `JOIN iil_module_disposition ...` will FAIL with
+# `relation "iil_module_disposition" does not exist`.
+#
+# RESOLUTION RULE — do NOT join this table. The full 23-row catalog is embedded
+# below in `disposition_id.code_map`. To translate a disposition NAME the user
+# typed (e.g. "MDC Pitched") into a filter on sts_dsr_call.bl_call_result or
+# data_hotlead_disposition_dtl.lead_disposition_id, look up the matching
+# disposition_id(s) here and emit them as an inline IN-list — e.g.
+#   WHERE c.bl_call_result IN (16, 52, 596)        -- "MDC Pitched"
+# To show a human-readable label in SELECT output, emit a CASE expression
+# built from the same code_map instead of a join.
+# -----------------------------------------------------------------------------
 primary_key: iil_module_disposition_id
 foreign_keys:
   - column: fk_disposition_master_id
@@ -40,9 +55,48 @@ columns:
       while iil_dispositions_master.disposition_master_id=63 → "No Response").
       Treat as the module-local disposition code; the same disposition_id
       may appear in multiple rows mapped to different modules.
+
+      THIS is the code stored in sts_dsr_call.bl_call_result and
+      data_hotlead_disposition_dtl.lead_disposition_id. The full catalog is
+      embedded in code_map below so the name↔code translation works WITHOUT
+      the (non-live) physical table.
     jargon_aliases: ["disposition id", "disp id"]
-    is_status_code: false
-    needs_mapping: false
+    is_status_code: true
+    needs_mapping: true
+    code_map:
+      4:   "Interested  (short Hot;          parent 720 Talked)"
+      11:  "Wrong Number (short WN;          parent 721 Not-Talked)"
+      14:  "Non Prospective (short NP;       parent 720 Talked)"
+      16:  "MDC Pitched (short Presentation; parent 720 Talked)"
+      18:  "No Response (short NR;           parent 721 Not-Talked)"
+      19:  "Follow up   (short Talked;       parent 720 Talked)"
+      20:  "Not Interested (short NI;        parent 720 Talked)"
+      51:  "General     (short T-FU;         parent 19 Follow up)"
+      52:  "MDC Pitched (short T-MP;         parent 19 Follow up)"
+      53:  "Online      (short MDC-Online;   parent 16 MDC Pitched)"
+      54:  "Offline     (short MDC-Offline;  parent 16 MDC Pitched)"
+      55:  "No Response NI/NR (short NI-NR;  parent 20 Not Interested)"
+      57:  "No Need     (short NI-NN;        parent 20 Not Interested)"
+      62:  "Negative Industry/Service (short NP-NI; parent 14 Non Prospective)"
+      63:  "Business Closed (short NP-BC;    parent 14 Non Prospective)"
+      230: "Meeting Fix (short T-MF;         parent 19; MODULE 2, not 13)"
+      395: "STS Update  (short SU;           root)"
+      595: "Video Call  (short VID-CALL;     parent 722 Video)"
+      596: "MDC Pitched (short MDC-VC;       parent 595 Video Call)"
+      597: "Follow Up   (short VC-MDC Fllw Up; parent 595 Video Call)"
+      720: "Talked      (short Talk;         root)"
+      721: "Not-Talked  (short Nt-Talk;      root)"
+      722: "Video       (short V-M;          root)"
+    # Reverse lookup — names that map to MORE THAN ONE disposition_id. When the
+    # user names one of these, you MUST use the full IN-list, not a single code.
+    name_to_disposition_ids:
+      "MDC Pitched": [16, 52, 596]   # 3 distinct codes share this exact name
+    sql_hint: |
+      To filter by a disposition the user named, translate the NAME to
+      disposition_id(s) via code_map and use them inline against
+      sts_dsr_call.bl_call_result (or data_hotlead_disposition_dtl.lead_disposition_id).
+      "MDC Pitched" is NOT one code — it is 16, 52 AND 596; always use
+      `IN (16, 52, 596)`. Never JOIN iil_module_disposition (not in live DB).
   - name: fk_disposition_master_id
     type: numeric
     description: |
@@ -137,7 +191,9 @@ common_user_questions:
   - "What does the disposition short code 'MDC-VC' stand for?"
   - "Which dispositions are currently disabled (enabled = 0) in NSD?"
 join_recipes:
-  - "Parent disposition lookup (one level up): SELECT c.disposition_name AS child, p.disposition_name AS parent FROM iil_module_disposition c LEFT JOIN iil_module_disposition p ON p.disposition_id = c.fk_disposition_master_id AND p.fk_iil_mod_id = c.fk_iil_mod_id WHERE c.enabled = -1;"
-  - "All children of a given parent disposition_id X: WHERE fk_disposition_master_id = X AND enabled = -1."
-  - "Top-level dispositions only: WHERE fk_disposition_master_id IS NULL AND enabled = -1."
-  - "Restrict to NSD vertical module + function: WHERE fk_iil_mod_id = 13 AND fk_iil_mod_fns_id = 914."
+  # NOTE: this physical table is NOT in the live connection — do NOT write any
+  # query that has `FROM iil_module_disposition` or `JOIN iil_module_disposition`.
+  # Resolve everything inline from the disposition_id.code_map above:
+  - "Filter sts_dsr_call rows to a named disposition: look the name up in code_map and use e.g. `WHERE c.bl_call_result IN (16, 52, 596)` for 'MDC Pitched'."
+  - "Show the disposition label in output: emit a CASE over bl_call_result built from code_map, e.g. `CASE c.bl_call_result WHEN 16 THEN 'MDC Pitched' WHEN 4 THEN 'Interested' ... END AS disposition_name`."
+  - "Same pattern resolves data_hotlead_disposition_dtl.lead_disposition_id (it uses the identical disposition_id codes)."

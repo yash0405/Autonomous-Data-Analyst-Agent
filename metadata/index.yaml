@@ -32,11 +32,11 @@ tables:
   - name: sts_dsr_call
     file: tables/sts_dsr_call.yaml
     grain: one call-disposition update by one user on one GLID
-    description: All records created when any user updates a call disposition on a GLID via weberp/MERP/teledashboards. Disposition code lives in bl_call_result → JOIN iil_module_disposition for description.
+    description: All records created when any user updates a call disposition on a GLID via weberp/MERP/teledashboards. Disposition code lives in bl_call_result → resolve the name inline from the embedded iil_module_disposition code_map (do NOT join; that table is not live).
     answers: "Who marked what disposition on which GLID, through which platform, when."
     keywords: [call, calls, dialled, calling, disposition, call disposition, GLID, hot lead, warm lead, cold lead, manager review, telephony, MERP, weberp, teledashboard, voice bot, winback]
     critical_codes:
-      "updateed_through (LIKE patterns)": "'%MERP%'=NSD MERP app, 'SALES VOICE AGENT'=NSD voice bot, '%Winback%'=Winback dashboard, '%weberp-tele%'=NSD L1 ERP/Teledashboard"
+      "updateed_through (ILIKE patterns — values stored UPPERCASE)": "Match with ILIKE, not LIKE: '%MERP%'=NSD MERP app, 'SALES VOICE AGENT'=NSD voice bot, '%Winback%'=Winback dashboard, '%weberp-tele%'=NSD L1 ERP/Teledashboard. Real values are NSDMERP/WEBERP-TELE/WEBERP-WINBACK so case-sensitive LIKE returns 0."
 
   - name: sts_dsr_meeting
     file: tables/sts_dsr_meeting.yaml
@@ -58,7 +58,7 @@ tables:
     critical_codes:
       sts_dsr_sales_type: "1=Fresh meeting, 2=Follow up meeting"
       sts_dsr_sales_status: "1=Maturity, 2=Warm, 3=Not met, 7=WIP Meeting, 8=Hot/Interested, 9=Cold meeting"
-      "updateed_through (LIKE patterns)": "'MERP-M%'=meeting via MERP, 'MERP-S%'=maturity via MERP, 'Auto-maturity%'=auto-matured via pay.im"
+      "updateed_through (ILIKE patterns — values stored UPPERCASE)": "Match with ILIKE not LIKE: 'MERP-M%'=meeting via MERP, 'MERP-S%'=maturity via MERP, 'auto-maturity%'=auto-matured via pay.im. Real value AUTO-MATURITY is uppercase so case-sensitive LIKE returns 0."
 
   - name: iil_comp_locations
     file: tables/iil_comp_locations.yaml
@@ -73,10 +73,12 @@ tables:
   - name: iil_module_disposition
     file: tables/iil_module_disposition.yaml
     grain: one row per (module × disposition) variant
-    description: Per-module disposition catalog — maps each disposition_id to its display name, canonical short code (e.g. NP-BC, T-FU, MDC-Online), and parent disposition (self-referential hierarchy). The master table that resolves sts_dsr_call.bl_call_result and data_hotlead_disposition_dtl.lead_disposition_id into human-readable labels.
+    description: Per-module disposition catalog — maps each disposition_id to its display name, canonical short code (e.g. NP-BC, T-FU, MDC-Online), and parent disposition (self-referential hierarchy). Resolves sts_dsr_call.bl_call_result and data_hotlead_disposition_dtl.lead_disposition_id into human-readable labels. ⚠️ NOT a live table — do NOT JOIN it; the full 23-row catalog is embedded as disposition_id.code_map in the per-table file. Translate disposition NAMES to an inline IN-list of disposition_id codes.
     answers: "What disposition does this code mean, what is its short name, what is its parent disposition, which dispositions are active for module X."
     keywords: [disposition, dispositions, disposition master, disposition code, short code, disposition name, NP-BC, T-FU, MDC, MDC pitched, follow up, hot, warm, cold, NP, non prospective, business closed, wrong number, no response, video call, talked, not talked, parent disposition, disposition hierarchy, bl_call_result lookup, lead_disposition_id lookup, NSD vertical disposition, module disposition]
     critical_codes:
+      "disposition NAME → code(s)": "Filter bl_call_result / lead_disposition_id by code, NOT by joining. 'MDC Pitched' = IN (16, 52, 596) — three codes share that name. Full map in the per-table disposition_id.code_map."
+      "NOT LIVE": "iil_module_disposition is absent from the DB. Any FROM/JOIN on it errors. Resolve names inline from the embedded code_map."
       enabled: "-1=Active disposition, 0=Inactive (inverted, same convention as employee.working). Never use enabled = 1."
       fk_iil_mod_id: "13=NSD vertical (only value present in current data)"
       fk_iil_mod_fns_id: "914=NSD vertical (only value present in current data)"
@@ -101,15 +103,26 @@ tables:
 # Notes for the Planner:
 # - This is Indiamart data. NSD = New Sales Department (acquires new clients);
 #   CSD = Client Servicing Department (handles existing clients).
-# - All *_date / *_entrydate columns are stored as TEXT in "DD/MM/YY HH:MM"
-#   format. Cast before any date arithmetic.
+# - DATE COLUMNS: every *_date / *_entrydate / *_time column on the LIVE tables
+#   is a real `timestamp without time zone` — NOT text. Use interval arithmetic
+#   directly, e.g. `sts_dsr_call_entrydate >= NOW() - INTERVAL '3 days'`. Do NOT
+#   wrap them in to_timestamp()/to_date() or cast from a 'DD/MM/YY' string —
+#   that errors on a timestamp column. (Only a few pure *_time fields such as
+#   sts_dsr_app_time / sts_sales_mgr_lead_time are varchar.) If unsure of a
+#   column's type, confirm with scripts/get_schema.py.
 # - Status-code columns: see `critical_codes` above for the most common
 #   ones; the per-table file carries the full `code_map` and `pattern_map`
 #   entries with SQL hints.
-# - `updateed_through` is a TEXT column carrying STRING PATTERNS (not pure
-#   integer codes). Use LIKE, not equality.
+# - TEXT MATCHING IS CASE-INSENSITIVE: string values are stored UPPERCASE
+#   (NSDMERP, WEBERP-TELE, AUTO-MATURITY) while metadata patterns are
+#   lower/mixed-case. Always use ILIKE, never case-sensitive LIKE — a
+#   `LIKE '%weberp-tele%'` silently matches 0 rows. `updateed_through` is a
+#   TEXT pattern column (not an integer code): filter it with ILIKE patterns,
+#   not equality.
 # - bl_call_result on sts_dsr_call (and lead_disposition_id on
-#   data_hotlead_disposition_dtl) resolves via iil_module_disposition.
+#   data_hotlead_disposition_dtl) are disposition_id codes. Resolve them from
+#   the EMBEDDED disposition_id.code_map in tables/iil_module_disposition.yaml
+#   (inline IN-list / CASE) — NEVER by joining iil_module_disposition (not live).
 # - The three sts_dsr_* tables share fk_sts_company_id (a GLID) and link
 #   to employee via the *_by columns.
 # ----------------------------------------------------------------------------

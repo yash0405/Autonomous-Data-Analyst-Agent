@@ -320,11 +320,12 @@ columns:
     needs_mapping: false
   - name: updateed_through
     type: TEXT
-    description: Channel through which the row was updated. Stored as a string pattern, not a pure code — use LIKE to filter.
+    description: Channel through which the row was updated. TEXT pattern column. Values are stored UPPERCASE (MERP-M-A-..., MERP-S-A-..., AUTO-MATURITY) — filter with ILIKE, NOT case-sensitive LIKE ('Auto-maturity%' as written returns 0).
     jargon_aliases: ["update channel", "logged via", "update source", "MERP", "auto maturity", "pay.im"]
     is_status_code: false
     needs_mapping: false
-    pattern_map:
+    sql_hint: "Use ILIKE with these patterns, never LIKE. e.g. updateed_through ILIKE 'auto-maturity%'."
+    pattern_map:    # match with ILIKE (case-insensitive) — live values are UPPERCASE
       "MERP-M%": "Meeting done through MERP App"
       "MERP-S%": "Maturity done through MERP App"
       "Auto-maturity%": "Payment done from pay.im page (auto-matured)"
