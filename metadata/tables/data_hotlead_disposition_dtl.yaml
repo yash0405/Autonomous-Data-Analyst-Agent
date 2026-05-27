@@ -1,0 +1,184 @@
+table: data_hotlead_disposition_dtl
+description: |
+  NSD Sales voice-bot disposition log. Each row is one hot lead (GLID) that
+  was sent to an external voice-bot vendor for an outbound call; the row
+  captures both the inbound trigger (lead_sent_time, redis_bucket,
+  lead_attributes) and the vendor's response (vendor_response_time,
+  lead_call_status, lead_disposition_id, recording, AI-generated summary,
+  whether a meeting got fixed).
+business_purpose: Answers "what voice-bot calls were attempted, by which vendor, on which GLID, with what disposition, and did a meeting get fixed."
+grain: one row per voice-bot call attempt on one GLID
+estimated_rows: ~110,500
+primary_key: data_hotlead_disposition_dtlid
+foreign_keys:
+  - column: fk_glusr_usr_id
+    references: glusr_usr.glusr_usr_id   # the IndiaMart supplier/buyer GLID — same key used as fk_sts_company_id in sts_dsr_* tables
+    relationship: many-to-one
+  - column: fk_data_hot_lead_type_id
+    references: data_hot_lead_type.id    # uncertain — hot-lead-type master (specific values not yet documented)
+    relationship: many-to-one
+  - column: lead_disposition_id
+    references: iil_module_disposition.disposition_id   # same disposition master used by sts_dsr_call.bl_call_result
+    relationship: many-to-one
+  - column: fk_sts_dsr_call_id
+    references: sts_dsr_call.sts_dsr_callid             # the corresponding call row in sts_dsr_call, when the vendor disposition was written back
+    relationship: many-to-one
+columns:
+  - name: data_hotlead_disposition_dtlid
+    type: INTEGER
+    description: Unique identifier for the voice-bot disposition row.
+    jargon_aliases: ["disposition id", "hotlead disposition id", "row id"]
+    is_status_code: false
+    needs_mapping: false
+  - name: fk_glusr_usr_id
+    type: INTEGER
+    description: GLID of the IndiaMart user (supplier/buyer) that the bot called. Same identifier used as fk_sts_company_id across the sts_dsr_* tables.
+    jargon_aliases: ["GLID", "glid", "user id", "supplier id", "company id", "glusr id"]
+    is_status_code: false
+    needs_mapping: false
+  - name: fk_data_hot_lead_type_id
+    type: INTEGER
+    description: Foreign key to the hot-lead-type master. Specific code-to-name mappings not yet documented — confirm before filtering on specific values.
+    jargon_aliases: ["hot lead type", "lead type id", "hotlead type"]
+    is_status_code: true
+    needs_mapping: true
+  - name: lead_sent_time
+    type: TIMESTAMP
+    description: When the lead was dispatched from IndiaMart to the voice-bot vendor for calling.
+    jargon_aliases: ["sent time", "dispatch time", "lead sent on", "trigger time"]
+    is_status_code: false
+    needs_mapping: false
+  - name: redis_bucket
+    type: TEXT
+    description: 'Hot-lead bucket / type tag carried from the Redis queue. Sample value: "dhlGst" (GST-verification bucket). Use LIKE patterns to filter by hotlead category.'
+    jargon_aliases: ["bucket", "hot lead type", "hotlead bucket", "lead category", "redis tag"]
+    is_status_code: false
+    needs_mapping: false
+    sql_hint: "Filter by hotlead category using LIKE, e.g. WHERE redis_bucket ILIKE '%gst%'."
+  - name: vendor_response_time
+    type: TIMESTAMP
+    description: When the voice-bot vendor returned the call disposition back to IndiaMart.
+    jargon_aliases: ["vendor response", "response time", "vendor reply time"]
+    is_status_code: false
+    needs_mapping: false
+  - name: lead_disposition_id
+    type: INTEGER
+    description: 'Coded call disposition assigned by the vendor (e.g. observed values 257, 258, 259, 260, 273). Resolves via the iil_module_disposition master — the same master that powers sts_dsr_call.bl_call_result.'
+    jargon_aliases: ["disposition", "call disposition", "disposition code"]
+    is_status_code: true
+    needs_mapping: true
+    sql_hint: "To get the disposition name: JOIN iil_module_disposition d ON d.disposition_id = h.lead_disposition_id."
+  - name: lead_call_status
+    type: TEXT
+    description: 'Top-level call outcome from the vendor. Observed values: "Answered" (lead picked up), "NotAnswered" (lead did not pick up).'
+    jargon_aliases: ["call status", "answered", "not answered", "pickup status"]
+    is_status_code: true
+    needs_mapping: true
+    code_map:
+      Answered:    "Lead picked up the call"
+      NotAnswered: "Lead did not pick up the call"
+    sql_hint: "Answered calls: WHERE lead_call_status = 'Answered'. Not-answered: = 'NotAnswered'. Case-sensitive — values are CamelCase."
+  - name: lead_tbro_time
+    type: TIMESTAMP
+    description: Reminder / callback datetime set on this GLID — the time at which the lead asked to be called back (or the bot scheduled a follow-up).
+    jargon_aliases: ["reminder", "callback time", "follow up time", "tbro time", "reminder time"]
+    is_status_code: false
+    needs_mapping: false
+  - name: last_updated_on
+    type: TIMESTAMP
+    description: When this disposition row was last updated.
+    jargon_aliases: ["last updated", "updated on", "mod date"]
+    is_status_code: false
+    needs_mapping: false
+  - name: lead_call_drop_reason
+    type: TEXT
+    description: Free-text reason the call was dropped (specific value set not documented; treat as opaque text).
+    jargon_aliases: ["drop reason", "call drop reason", "disconnect reason"]
+    is_status_code: false
+    needs_mapping: false
+  - name: lead_bot_version
+    type: TEXT
+    description: Identifier of the voice-bot vendor / version that fulfilled the call. Use this to slice answer-rate or meet-fix-rate by vendor.
+    jargon_aliases: ["vendor", "bot version", "voice bot vendor", "voice bot version", "calling vendor"]
+    is_status_code: false
+    needs_mapping: false
+  - name: call_attempt_count
+    type: INTEGER
+    description: Number of dial attempts made on this lead before a final disposition was recorded.
+    jargon_aliases: ["attempts", "attempt count", "retries", "dial attempts"]
+    is_status_code: false
+    needs_mapping: false
+  - name: lead_processing_stage
+    type: TEXT
+    description: 'Single-character processing stage of the row. Active values: P = processing, U = unprocessed. C and F exist historically but are discarded / no longer used.'
+    jargon_aliases: ["stage", "processing stage", "lead stage"]
+    is_status_code: true
+    needs_mapping: true
+    code_map:
+      P: "Processing (vendor has accepted / is working on the lead)"
+      U: "Unprocessed (lead not yet picked up by the vendor)"
+      C: "Discarded / legacy (not used currently)"
+      F: "Discarded / legacy (not used currently)"
+    sql_hint: "For currently-actionable rows: WHERE lead_processing_stage IN ('P','U'). Filter out 'C' and 'F' — they are dead values."
+  - name: call_start_time
+    type: TIMESTAMP
+    description: When the voice-bot call actually started ringing the lead.
+    jargon_aliases: ["call start", "ring time", "dial start"]
+    is_status_code: false
+    needs_mapping: false
+  - name: lead_attributes
+    type: TEXT
+    description: 'Attribute tag describing the source/type of the GLID. Observed values include "PoolGlid" (pool / shared lead) and "UnassignedGlid" (unassigned lead).'
+    jargon_aliases: ["attributes", "lead attribute", "glid type", "pool glid", "unassigned glid"]
+    is_status_code: true
+    needs_mapping: true
+    code_map:
+      PoolGlid:       "Pool GLID (shared / unassigned to a single rep)"
+      UnassignedGlid: "Unassigned GLID (no rep allocated)"
+    sql_hint: "Filter pool leads: WHERE lead_attributes = 'PoolGlid'."
+  - name: lead_call_summary
+    type: TEXT
+    description: AI-generated free-text summary of what happened on the call (e.g. "Lead requested callback after half an hour"). May be "NA" when no summary was produced.
+    jargon_aliases: ["summary", "call summary", "transcript summary", "ai summary"]
+    is_status_code: false
+    needs_mapping: false
+  - name: lead_shl_trigger
+    type: INTEGER
+    description: "Meet-fix flag — whether a meeting was fixed on this call. 1 = meeting fixed, 0 = meeting not fixed."
+    jargon_aliases: ["meet fixed", "meeting fixed", "meet fix", "meeting set", "appointment fixed", "shl trigger"]
+    is_status_code: true
+    needs_mapping: true
+    code_map:
+      1: "Meeting fixed"
+      0: "Meeting not fixed"
+    sql_hint: "Meet-fix rate: AVG(CASE WHEN lead_shl_trigger = 1 THEN 1 ELSE 0 END) over rows where lead_call_status = 'Answered'."
+  - name: lead_call_duration
+    type: NUMERIC
+    description: Duration of the voice-bot call, in seconds.
+    jargon_aliases: ["call duration", "duration", "call length", "talk time", "seconds"]
+    is_status_code: false
+    needs_mapping: false
+    sql_hint: "Stored in seconds. Convert to minutes with lead_call_duration / 60.0 when reporting to users."
+  - name: fk_sts_dsr_call_id
+    type: INTEGER
+    description: Link to the corresponding row in sts_dsr_call when the voice-bot disposition was written back to the unified call table. Null if not yet written back.
+    jargon_aliases: ["sts call id", "dsr call id", "sts dsr call"]
+    is_status_code: false
+    needs_mapping: false
+  - name: call_recording_url
+    type: TEXT
+    description: Public URL of the call-recording audio file (e.g. S3 link). Null when no recording is available.
+    jargon_aliases: ["recording", "recording url", "audio url", "call audio"]
+    is_status_code: false
+    needs_mapping: false
+common_user_questions:
+  - "How many voice-bot calls were attempted last week?"
+  - "What is the answer rate by vendor (lead_bot_version)?"
+  - "Meet-fix rate (lead_shl_trigger = 1) for answered calls in the last 30 days."
+  - "Top dispositions on voice-bot calls this month (join iil_module_disposition for the name)."
+  - "Pool-GLID vs unassigned-GLID volume in the last week."
+  - "How many leads are still unprocessed (lead_processing_stage = 'U')?"
+join_recipes:
+  - "Resolve the disposition name: JOIN iil_module_disposition d ON d.disposition_id = h.lead_disposition_id."
+  - "Link back to the unified call table: JOIN sts_dsr_call c ON c.sts_dsr_callid = h.fk_sts_dsr_call_id (LEFT JOIN — many rows have no callback write-back)."
+  - "Attribute calls to a rep via the linked sts_dsr_call row: JOIN sts_dsr_call c ON c.sts_dsr_callid = h.fk_sts_dsr_call_id JOIN employee e ON e.employeeid = c.sts_dsr_call_by."

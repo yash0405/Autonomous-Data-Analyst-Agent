@@ -59,7 +59,80 @@ python scripts/run_sql.py "SELECT * FROM <table_name> LIMIT 3"
 Inspect the returned rows — they're your strongest signal for what each
 column actually stores.
 
-## Step 3 — For each table, write `metadata/tables/<table>.yaml`
+## Step 3 — One consolidated clarification (only what the user uniquely knows)
+
+This step is **mandatory but minimal**. Send the user **one** clarification
+message per table (at most two if they reply with partial answers). Do
+NOT walk through every column — that wastes the user's time. Ask only
+about the handful of columns whose meaning is **not derivable from the
+schema, the samples, or basic domain conventions** — i.e. things only
+the data owner would know.
+
+### Decide what to ask (be selective)
+
+Resolve as much as you can yourself first. Only escalate a column to
+the user if it meets this bar:
+
+> "I cannot tell what this column means from its name + distinct values
+> + the domain context the user already gave in Step 1. Guessing here
+> would corrupt the metadata."
+
+Typical examples that DO meet the bar:
+- Unfamiliar in-house acronym in the column name (`shl`, `tbro`, `pncr`)
+- A column whose name suggests one thing but the distinct values clearly
+  mean another (`redis_bucket` populated with business-type tokens)
+- Low-cardinality codes with no master table and no human-readable labels
+- Structured tokens whose format is obviously a convention (`{PoolGlid}`,
+  `MERP-S%`) but whose semantics aren't documented anywhere accessible
+
+Examples that do NOT meet the bar (resolve these yourself, don't ask):
+- Standard timestamps (`created_at`, `*_date`, `updated_on`)
+- Self-evident FK columns (`fk_employee_id`, `fk_iil_vertical_id`)
+- Free-text or URL fields where the type + name already tell the story
+- Anything you can confirm with one more `SELECT DISTINCT` call
+
+### Before asking, pre-fetch the data
+
+For each column you plan to ask about, run:
+
+```bash
+python scripts/run_sql.py "SELECT DISTINCT <col> FROM <table> WHERE <col> IS NOT NULL ORDER BY 1 LIMIT 30"
+```
+
+This gives the user concrete values to label, not abstract column names,
+and often resolves the question for you without needing to ask at all.
+
+### How to ask
+
+Send **one** message that:
+- Lists each truly-opaque column as a short bullet (name + type + the
+  distinct values you pulled).
+- Frames it as "this isn't derivable from the data — could you tell me…",
+  not as a per-column survey.
+- Caps the total at ~5 columns per table. If you have more than 5,
+  prioritise the ones whose codes will most influence WHERE-clause SQL
+  (status / type / flag columns); skip the rest and document them with
+  `needs_mapping: true` + an observation-only description.
+
+If the user replies with partial information, accept it and move on —
+do not loop with a third round. Anything still unknown gets
+`needs_mapping: true` and a description starting with
+`"Meaning not confirmed by data owner — "` followed only by what is
+observable from the data. Never invent expansions for abbreviations
+or labels for codes.
+
+### Failure modes this step exists to prevent
+
+- ❌ Expanding an unknown abbreviation by analogy (e.g. "SHL → Secondary Hot Lead")
+- ❌ Inventing English labels for short codes (e.g. "dhlGst → Data-Hotlead GST pipeline")
+- ❌ Trusting a misleading column name when the values contradict it
+- ❌ Marking a guess as "uncertain" inside the description and shipping
+  anyway — uncertain content still flows into the agent's prompt context
+  and biases generated SQL
+- ❌ Going the other way and bombarding the user with per-column
+  questions for things you could have resolved with one more SELECT
+
+## Step 4 — For each table, write `metadata/tables/<table>.yaml`
 
 Use this exact shape (the `select-tables` and `plan-query` skills expect it):
 
@@ -91,13 +164,18 @@ join_recipes:
 
 - ✅ "Identifier of the salesperson who logged the call"
 - ❌ "An ID column"
-- ✅ "Coded status: 1 = verified, 0 = pending, 2 = rejected"
+- ✅ "Coded status: 1 = verified, 0 = pending, 2 = rejected" *(only with a mapping the user confirmed in Step 3 — never invented)*
 - ❌ "A status code"
+- ✅ "Meet-fix status: 1 = meeting scheduled, 0 = no meeting" *(after user confirmation)*
+- ❌ "SHL trigger fired" *(SHL is an unverified abbreviation expansion)*
 
 When the sample rows show a clear pattern (e.g. all values are dates in
 `YYYY-MM-DD` format, or a column has only 3 distinct integers), say so.
+If a code mapping or abbreviation expansion is **not** confirmed by Step 3,
+do not invent one — write "Meaning not confirmed by data owner — " and
+describe only what is observable from the data itself.
 
-## Step 4 — Write `metadata/index.yaml`
+## Step 5 — Write `metadata/index.yaml`
 
 Slim format — this is what `select-tables` loads on every question:
 
@@ -114,7 +192,7 @@ The `keywords` list is THE most important field — it drives table routing.
 Include real user-spoken terms (e.g. `verified`, `revenue`, `signups`) plus
 technical column-name tokens.
 
-## Step 5 — (If requested) seed `data_dictionary.json`
+## Step 6 — (If requested) seed `data_dictionary.json`
 
 Look for common patterns in the schema and propose 3–5 starter entries:
 
@@ -127,7 +205,7 @@ Look for common patterns in the schema and propose 3–5 starter entries:
 Write them as a starter file with a `_comment` field saying the user should
 review and edit.
 
-## Step 6 — Report back to the user
+## Step 7 — Report back to the user
 
 After writing all files, summarize:
 

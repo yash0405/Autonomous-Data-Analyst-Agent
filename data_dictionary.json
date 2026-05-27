@@ -46,4 +46,5 @@
     "sql_fragment": "{column} >= NOW() - INTERVAL '60 days' AND {column} < NOW() - INTERVAL '30 days'",
     "applies_to": "any date/timestamp column"
   }
+  
 }

@@ -1,0 +1,316 @@
+table: iil_comp_locations
+description: |
+  IndiaMart branch-location directory. Each row is one physical office /
+  branch with its postal address, city/state, lat-long, and the
+  branch-level admin / sales / customer-care contacts. Joined to
+  employee.fk_iil_comp_location_id to attach a rep to a branch.
+business_purpose: Answers "what IndiaMart branches exist, where are they located, which are active, and who runs them."
+grain: one row per IndiaMart branch / office location
+estimated_rows: ~969
+primary_key: iil_comp_loc_id
+foreign_keys:
+  - column: fk_iil_user_id
+    references: employee.iil_user_id     # uncertain — primary owner of the branch record
+    relationship: many-to-one
+  - column: fk_iil_comp_id
+    references: iil_comp.iil_comp_id     # uncertain (parent company/legal-entity ID)
+    relationship: many-to-one
+  - column: fk_iil_user_adm_id
+    references: employee.iil_user_id     # branch admin contact
+    relationship: many-to-one
+  - column: fk_iil_user_sales_id
+    references: employee.iil_user_id     # branch sales head
+    relationship: many-to-one
+  - column: fk_iil_user_cc_id
+    references: employee.iil_user_id     # branch customer-care contact
+    relationship: many-to-one
+  - column: fk_iil_loc_grp_id
+    references: iil_loc_grp.iil_loc_grp_id  # uncertain — region-wise cluster of branches
+    relationship: many-to-one
+  - column: fk_gl_city_id
+    references: gl_city.gl_city_id       # uncertain (geo / city master)
+    relationship: many-to-one
+  - column: fk_iil_partner_id
+    references: iil_partner.iil_partner_id  # uncertain — partner organization (same FK target as employee.fk_iil_partner_id)
+    relationship: many-to-one
+columns:
+  - name: iil_comp_loc_id
+    type: INTEGER
+    description: Unique identifier for the branch / office location.
+    jargon_aliases: ["location id", "branch id", "office id", "comp location id"]
+    is_status_code: false
+    needs_mapping: false
+  - name: fk_iil_user_id
+    type: INTEGER
+    description: Primary owner / creator of this branch record (IIL user ID).
+    jargon_aliases: ["owner id", "user id", "primary user"]
+    is_status_code: false
+    needs_mapping: false
+  - name: fk_iil_comp_id
+    type: INTEGER
+    description: Foreign key to the parent company / legal entity the branch belongs to.
+    jargon_aliases: ["company id", "comp id", "entity id"]
+    is_status_code: false
+    needs_mapping: false
+  - name: iil_comp_loc_address_line1
+    type: TEXT
+    description: First line of the branch postal address.
+    jargon_aliases: ["address", "address line 1", "street", "building"]
+    is_status_code: false
+    needs_mapping: false
+  - name: iil_comp_loc_address_line2
+    type: TEXT
+    description: Second line of the branch postal address.
+    jargon_aliases: ["address line 2", "area", "locality"]
+    is_status_code: false
+    needs_mapping: false
+  - name: iil_comp_loc_city
+    type: TEXT
+    description: City the branch is located in (e.g. "Delhi", "Hyderabad").
+    jargon_aliases: ["city", "branch city", "location city"]
+    is_status_code: false
+    needs_mapping: false
+  - name: iil_comp_loc_state
+    type: TEXT
+    description: State the branch is located in (e.g. "Delhi", "Telangana").
+    jargon_aliases: ["state", "branch state", "location state"]
+    is_status_code: false
+    needs_mapping: false
+  - name: iil_comp_loc_zip_code
+    type: TEXT
+    description: Postal / PIN code of the branch.
+    jargon_aliases: ["zip", "pin", "pincode", "postal code", "zip code"]
+    is_status_code: false
+    needs_mapping: false
+  - name: iil_comp_loc_country
+    type: TEXT
+    description: Country of the branch (typically "India").
+    jargon_aliases: ["country"]
+    is_status_code: false
+    needs_mapping: false
+  - name: iil_comp_loc_tel1
+    type: TEXT
+    description: Primary telephone number for the branch (organizational contact, not personal).
+    jargon_aliases: ["phone", "tel", "telephone", "primary phone", "contact number"]
+    is_status_code: false
+    needs_mapping: false
+  - name: iil_comp_loc_tel2
+    type: TEXT
+    description: Secondary telephone number for the branch (organizational contact).
+    jargon_aliases: ["secondary phone", "alt phone"]
+    is_status_code: false
+    needs_mapping: false
+  - name: iil_comp_loc_tel3
+    type: TEXT
+    description: Tertiary telephone number for the branch (organizational contact).
+    jargon_aliases: ["tertiary phone"]
+    is_status_code: false
+    needs_mapping: false
+  - name: iil_comp_loc_fax
+    type: TEXT
+    description: Branch fax number (largely placeholder values like "--").
+    jargon_aliases: ["fax", "fax number"]
+    is_status_code: false
+    needs_mapping: false
+  - name: iil_comp_loc_email
+    type: TEXT
+    description: Primary email address for the branch (organizational mailbox, not personal).
+    jargon_aliases: ["email", "branch email", "primary email"]
+    is_status_code: false
+    needs_mapping: false
+  - name: iil_comp_loc_name
+    type: TEXT
+    description: Human-readable branch name (e.g. "Delhi/Patpar Ganj", "Hyderabad/Secunderabad"). Use for grouping/labeling.
+    jargon_aliases: ["branch name", "location name", "office name"]
+    is_status_code: false
+    needs_mapping: false
+  - name: iil_comp_loc_admemail
+    type: TEXT
+    description: Branch admin-team contact email (role-based, not personal).
+    jargon_aliases: ["admin email", "branch admin email"]
+    is_status_code: false
+    needs_mapping: false
+  - name: iil_comp_loc_admphone
+    type: TEXT
+    description: Branch admin-team contact phone (role-based).
+    jargon_aliases: ["admin phone", "admin contact number"]
+    is_status_code: false
+    needs_mapping: false
+  - name: iil_comp_loc_salesemail
+    type: TEXT
+    description: Branch sales-team contact email (role-based, not personal).
+    jargon_aliases: ["sales email", "branch sales email"]
+    is_status_code: false
+    needs_mapping: false
+  - name: iil_comp_loc_salesphone
+    type: TEXT
+    description: Branch sales-team contact phone (role-based).
+    jargon_aliases: ["sales phone", "branch sales phone"]
+    is_status_code: false
+    needs_mapping: false
+  - name: iil_comp_loc_ccemail
+    type: TEXT
+    description: Branch customer-care contact email (role-based, not personal).
+    jargon_aliases: ["cc email", "customer care email", "support email"]
+    is_status_code: false
+    needs_mapping: false
+  - name: iil_comp_loc_ccphone
+    type: TEXT
+    description: Branch customer-care contact phone (role-based).
+    jargon_aliases: ["cc phone", "customer care phone", "support phone"]
+    is_status_code: false
+    needs_mapping: false
+  - name: fk_iil_user_adm_id
+    type: INTEGER
+    description: IIL user ID of the branch ADMIN owner.
+    jargon_aliases: ["admin user id", "branch admin id"]
+    is_status_code: false
+    needs_mapping: false
+  - name: fk_iil_user_sales_id
+    type: INTEGER
+    description: IIL user ID of the branch SALES HEAD.
+    jargon_aliases: ["sales head id", "sales user id", "branch sales head"]
+    is_status_code: false
+    needs_mapping: false
+  - name: fk_iil_user_cc_id
+    type: INTEGER
+    description: IIL user ID of the branch CUSTOMER-CARE contact.
+    jargon_aliases: ["cc user id", "customer care user id", "support user id"]
+    is_status_code: false
+    needs_mapping: false
+  - name: iil_ip_addresses
+    type: TEXT
+    description: IP address(es) registered for the branch. Mostly null in practice.
+    jargon_aliases: ["ip", "ip address", "office ip"]
+    is_status_code: false
+    needs_mapping: false
+  - name: level1
+    type: TEXT
+    description: Purpose unclear — flagged as ignore by the data owner. Treat as opaque; do not filter or aggregate on this column without re-confirming.
+    jargon_aliases: []
+    is_status_code: false
+    needs_mapping: false
+  - name: level2
+    type: TEXT
+    description: Purpose unclear — flagged as ignore by the data owner. Treat as opaque.
+    jargon_aliases: []
+    is_status_code: false
+    needs_mapping: false
+  - name: fk_gl_city_id
+    type: INTEGER
+    description: Foreign key to the geo / city master (likely gl_city), giving the canonical city ID.
+    jargon_aliases: ["city id", "geo city id"]
+    is_status_code: false
+    needs_mapping: false
+  - name: fk_iil_loc_grp_id
+    type: INTEGER
+    description: Foreign key to the location-group / region cluster the branch rolls up to. Branches are grouped region-wise via this column.
+    jargon_aliases: ["region", "region cluster", "location group", "loc group", "branch cluster"]
+    is_status_code: false
+    needs_mapping: false
+  - name: iil_comp_enabled
+    type: INTEGER
+    description: "Whether the branch is currently active. NOTE the inversion — active is -1, inactive is 0 (same convention as employee.working)."
+    jargon_aliases: ["active", "is active", "enabled", "active branch", "open branch", "closed branch", "inactive"]
+    is_status_code: true
+    needs_mapping: true
+    code_map:
+      -1: "Active (branch is operational)"
+      0:  "Inactive (branch is closed / disabled)"
+    sql_hint: "For active branches: WHERE iil_comp_enabled = -1. For inactive: WHERE iil_comp_enabled = 0."
+  - name: group_id
+    type: TEXT
+    description: REDUNDANT — do not use. Owner has flagged this column as deprecated; use fk_iil_loc_grp_id for region clustering instead.
+    jargon_aliases: []
+    is_status_code: false
+    needs_mapping: false
+    sql_hint: "Do not filter or join on this column. Use fk_iil_loc_grp_id for branch groupings."
+  - name: fk_iil_partner_id
+    type: INTEGER
+    description: Foreign key to the partner organization the branch belongs to (same partner master as employee.fk_iil_partner_id).
+    jargon_aliases: ["partner id", "vendor partner", "outsourced partner"]
+    is_status_code: false
+    needs_mapping: false
+  - name: iil_comp_loc_attendance_src
+    type: INTEGER
+    description: Attendance-source code for the branch (specific code semantics unclear — confirm with data owner before filtering).
+    jargon_aliases: ["attendance source", "attendance src"]
+    is_status_code: true
+    needs_mapping: true
+  - name: iil_comp_agreement_url
+    type: TEXT
+    description: URL/path to the signed agreement document for this branch.
+    jargon_aliases: ["agreement url", "agreement link", "contract url"]
+    is_status_code: false
+    needs_mapping: false
+  - name: iil_comp_agreement_start_date
+    type: TIMESTAMP
+    description: Start date of the branch agreement / contract.
+    jargon_aliases: ["agreement start", "contract start"]
+    is_status_code: false
+    needs_mapping: false
+  - name: iil_comp_agreement_end_date
+    type: TIMESTAMP
+    description: End / expiry date of the branch agreement / contract.
+    jargon_aliases: ["agreement end", "contract end", "agreement expiry"]
+    is_status_code: false
+    needs_mapping: false
+  - name: iil_comp_loc_add_date
+    type: TIMESTAMP
+    description: When this branch record was created.
+    jargon_aliases: ["added on", "created on", "branch onboarded date"]
+    is_status_code: false
+    needs_mapping: false
+  - name: iil_comp_loc_mod_date
+    type: TIMESTAMP
+    description: When this branch record was last modified.
+    jargon_aliases: ["modified on", "last updated", "mod date"]
+    is_status_code: false
+    needs_mapping: false
+  - name: iil_comp_loc_updatedby_id
+    type: INTEGER
+    description: ID of the user who last updated this branch record.
+    jargon_aliases: ["updated by id", "modified by id"]
+    is_status_code: false
+    needs_mapping: false
+  - name: iil_comp_loc_updatedby
+    type: TEXT
+    description: Name / login of the user who last updated this branch record.
+    jargon_aliases: ["updated by", "modified by"]
+    is_status_code: false
+    needs_mapping: false
+  - name: iil_comp_loc_updatedby_screen
+    type: TEXT
+    description: Application screen from which the branch record was last updated.
+    jargon_aliases: ["update screen", "update source", "updated from"]
+    is_status_code: false
+    needs_mapping: false
+  - name: hist_comments
+    type: TEXT
+    description: Free-text history / audit comments on the branch record.
+    jargon_aliases: ["comments", "history", "notes"]
+    is_status_code: false
+    needs_mapping: false
+  - name: iil_comp_loc_latitude
+    type: NUMERIC
+    description: Latitude coordinate of the branch location.
+    jargon_aliases: ["latitude", "lat", "geo lat"]
+    is_status_code: false
+    needs_mapping: false
+  - name: iil_comp_loc_longitude
+    type: NUMERIC
+    description: Longitude coordinate of the branch location.
+    jargon_aliases: ["longitude", "long", "lng", "geo long"]
+    is_status_code: false
+    needs_mapping: false
+common_user_questions:
+  - "How many active IndiaMart branches do we have right now?"
+  - "List all branches in Delhi (or any state) that are currently active."
+  - "How many branches are there per region cluster?"
+  - "Which branches have agreements expiring in the next 90 days?"
+  - "Show me the headcount per branch (join to employee.fk_iil_comp_location_id)."
+  - "Which branches were added in the last 6 months?"
+join_recipes:
+  - "To get employees of a branch: JOIN employee e ON e.fk_iil_comp_location_id = l.iil_comp_loc_id."
+  - "To group branches by region cluster: GROUP BY l.fk_iil_loc_grp_id (resolve cluster name via the iil_loc_grp master if available)."
+  - "Active branches only: WHERE l.iil_comp_enabled = -1 (mirror of employee.working = -1)."

@@ -114,8 +114,8 @@ columns:
     needs_mapping: false
   - name: iil_designation_name
     type: TEXT
-    description: Standardized designation name (e.g. BDE, BM, RM, ZM).
-    jargon_aliases: ["designation", "role", "level", "grade name", "rank"]
+    description: Standardized designation name (e.g. BDE, BM, RM, ZM). NOTE — this is the JOB TITLE, NOT the pay grade. For L1/L2/L3/... questions use employee_grade.
+    jargon_aliases: ["designation", "job title", "role title", "BDE", "BM", "RM", "ZM"]
     is_status_code: false
     needs_mapping: false
   - name: fk_iil_func_area_id
@@ -258,10 +258,21 @@ columns:
     needs_mapping: false
   - name: employee_grade
     type: TEXT
-    description: Pay grade or band of the employee.
-    jargon_aliases: ["grade", "band", "pay grade", "level", "seniority"]
+    description: Pay grade / seniority level. L-series (L1..L8, rare L12) is what users mean by "level"/"grade"/"L1/L2/L3". Use THIS column for grade questions, not iil_designation_name.
+    jargon_aliases: ["grade", "band", "pay grade", "level", "seniority", "L1", "L2", "L3", "L4", "L5", "L6", "L7", "L8"]
     is_status_code: true
     needs_mapping: true
+    code_map:
+      "L1": "Level 1 (junior)"
+      "L2": "Level 2"
+      "L3": "Level 3"
+      "L4": "Level 4"
+      "L5": "Level 5"
+      "L6": "Level 6"
+      "L7": "Level 7"
+      "L8": "Level 8 (senior)"
+      "L12": "Level 12 (rare)"
+    sql_hint: "Exact-match uppercase TEXT: WHERE employee_grade = 'L1'. Not LIKE."
 common_user_questions:
   - "How many active employees do we have right now?"
   - "List all employees in the Sales vertical who joined after 1 Jan 2025."
@@ -275,4 +286,4 @@ join_recipes:
   - "To get an employee with their vertical name: JOIN iil_vertical v ON v.iil_vertical_id = e.fk_iil_vertical_id."
   - "To attribute calls to a rep: JOIN sts_dsr_call c ON c.sts_dsr_call_by = e.employeeid."
   - "To attribute meetings to a rep: JOIN sts_dsr_meeting m ON m.sts_dsr_meeting_by = e.employeeid."
-  - "To attribute sales to a rep: JOIN sts_dsr_sales s ON s.sts_dsr_sales_by = e.employeeid."
+  - "To attribute physical meetings in a NSD vertical to a rep: JOIN sts_dsr_sales s ON s.sts_dsr_sales_by = e.employeeid."

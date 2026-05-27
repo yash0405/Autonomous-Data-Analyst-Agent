@@ -13,9 +13,10 @@ tables:
     grain: one row per Indiamart employee
     description: Master roster of Indiamart employees — identity, role, department, manager, joining/leaving dates.
     answers: "Who works at Indiamart, in what role, under whom, when did they join/leave."
-    keywords: [employee, staff, rep, salesperson, executive, manager, headcount, joining, attrition, designation, department, vertical, hierarchy, reports to, NSD, CSD]
+    keywords: [employee, staff, rep, salesperson, executive, manager, headcount, joining, attrition, designation, department, vertical, hierarchy, reports to, NSD, CSD, grade, level, L1, L2, L3, L4, L5, L6, L7, L8, band, seniority, pay grade]
     critical_codes:
       working: "-1=working, 0=not working (inverted from the usual 1/0)"
+      employee_grade: "TEXT level code — 'L1'..'L8' (rare 'L12') is the seniority/level series the user asks about. Filter with equality e.g. employee_grade = 'L1'. Do NOT use iil_designation_name for grade questions (that's job title: BDE/BM/RM/ZM)."
 
   - name: iil_vertical
     file: tables/iil_vertical.yaml
@@ -46,6 +47,7 @@ tables:
     disambiguation: "DO NOT use this table for 'hot/warm/cold meeting' or 'maturity / not met / WIP'. Those are NSD meeting OUTCOMES — they live in sts_dsr_sales.sts_dsr_sales_status."
     critical_codes:
       sts_dsr_meeting_verify_status: "9=verified, anything else=unverified"
+      sts_dsr_meeting_mode: "1=video-meet, 2=physical meet"
 
   - name: sts_dsr_sales
     file: tables/sts_dsr_sales.yaml
@@ -58,6 +60,43 @@ tables:
       sts_dsr_sales_status: "1=Maturity, 2=Warm, 3=Not met, 7=WIP Meeting, 8=Hot/Interested, 9=Cold meeting"
       "updateed_through (LIKE patterns)": "'MERP-M%'=meeting via MERP, 'MERP-S%'=maturity via MERP, 'Auto-maturity%'=auto-matured via pay.im"
 
+  - name: iil_comp_locations
+    file: tables/iil_comp_locations.yaml
+    grain: one row per IndiaMart branch / office location
+    description: IndiaMart branch-location directory — address, city, state, PIN, lat-long, branch admin/sales/CC contacts, region cluster, agreement window.
+    answers: "What IndiaMart branches exist, where are they located, which are active, who runs them."
+    keywords: [branch, branch location, location, office, locations, comp location, city, state, pin, pincode, zip, region, region cluster, address, latitude, longitude, geo, branch contact, branch admin, sales head, customer care, active branch, inactive branch, agreement, branch agreement]
+    critical_codes:
+      iil_comp_enabled: "-1=Active branch, 0=Inactive branch (inverted, same convention as employee.working)"
+      "group_id (deprecated)": "REDUNDANT column — do not use. Use fk_iil_loc_grp_id for region clustering."
+
+  - name: iil_module_disposition
+    file: tables/iil_module_disposition.yaml
+    grain: one row per (module × disposition) variant
+    description: Per-module disposition catalog — maps each disposition_id to its display name, canonical short code (e.g. NP-BC, T-FU, MDC-Online), and parent disposition (self-referential hierarchy). The master table that resolves sts_dsr_call.bl_call_result and data_hotlead_disposition_dtl.lead_disposition_id into human-readable labels.
+    answers: "What disposition does this code mean, what is its short name, what is its parent disposition, which dispositions are active for module X."
+    keywords: [disposition, dispositions, disposition master, disposition code, short code, disposition name, NP-BC, T-FU, MDC, MDC pitched, follow up, hot, warm, cold, NP, non prospective, business closed, wrong number, no response, video call, talked, not talked, parent disposition, disposition hierarchy, bl_call_result lookup, lead_disposition_id lookup, NSD vertical disposition, module disposition]
+    critical_codes:
+      enabled: "-1=Active disposition, 0=Inactive (inverted, same convention as employee.working). Never use enabled = 1."
+      fk_iil_mod_id: "13=NSD vertical (only value present in current data)"
+      fk_iil_mod_fns_id: "914=NSD vertical (only value present in current data)"
+      fk_disposition_master_id: "SELF-REFERENTIAL — points to disposition_id WITHIN this same table (NOT to iil_dispositions_master). NULL = top-level / root disposition."
+      disposition_sort_order: "UI-only metadata. DO NOT use in WHERE / JOIN / GROUP BY (per data owner)."
+
+  - name: data_hotlead_disposition_dtl
+    file: tables/data_hotlead_disposition_dtl.yaml
+    grain: one row per voice-bot call attempt on one GLID
+    description: NSD Sales voice-bot disposition log — every hot lead dispatched to an external voice-bot vendor, plus the vendor's response (call status, disposition code, recording, AI summary, whether a meeting got fixed).
+    answers: "What voice-bot calls were attempted, by which vendor, on which GLID, with what disposition, and did a meeting get fixed."
+    keywords: [voice bot, voicebot, NSD voice bot, sales voice agent, hotlead, hot lead, hotlead disposition, lead disposition, vendor call, bot call, answered, not answered, call recording, call summary, call duration, reminder, callback, meet fix, meeting fix, meet fixed, shl trigger, redis bucket, dhlGst, GST verification, vendor response, lead bot version, vendor, pool glid, unassigned glid]
+    disambiguation: "For NSD voice-bot RAW interactions with the vendor (recordings, AI summaries, meet-fix flag) use this table. For the same call's disposition write-back into the unified call table (with bl_call_result), use sts_dsr_call where updateed_through = 'SALES VOICE AGENT'. The two are linked via fk_sts_dsr_call_id."
+    critical_codes:
+      lead_call_status: "'Answered'=lead picked up, 'NotAnswered'=lead did not pick up (case-sensitive CamelCase TEXT)"
+      lead_shl_trigger: "1=meeting fixed, 0=meeting not fixed (meet-fix flag)"
+      lead_processing_stage: "P=processing, U=unprocessed, C/F=discarded legacy (do not use)"
+      lead_attributes: "'PoolGlid'=pool/shared lead, 'UnassignedGlid'=unassigned lead (TEXT)"
+      lead_disposition_id: "Numeric — resolves via iil_module_disposition (same master as sts_dsr_call.bl_call_result)"
+
 # ----------------------------------------------------------------------------
 # Notes for the Planner:
 # - This is Indiamart data. NSD = New Sales Department (acquires new clients);
@@ -69,8 +108,8 @@ tables:
 #   entries with SQL hints.
 # - `updateed_through` is a TEXT column carrying STRING PATTERNS (not pure
 #   integer codes). Use LIKE, not equality.
-# - bl_call_result on sts_dsr_call resolves via iil_module_disposition
-#   (a separate master table, not yet documented here).
+# - bl_call_result on sts_dsr_call (and lead_disposition_id on
+#   data_hotlead_disposition_dtl) resolves via iil_module_disposition.
 # - The three sts_dsr_* tables share fk_sts_company_id (a GLID) and link
 #   to employee via the *_by columns.
 # ----------------------------------------------------------------------------

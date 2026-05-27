@@ -1,0 +1,143 @@
+table: iil_module_disposition
+description: |
+  Lookup table that defines the per-module call/lead disposition catalog for
+  IndiaMart's CRM. Each row is one disposition variant available inside a
+  specific module (e.g. NSD vertical) — combining the disposition's display
+  name, its short code (used in dashboards), and an optional parent
+  disposition reference that lets dispositions form a multi-level hierarchy
+  (e.g. "Business Closed" → "Non Prospective" → "Talked").
+business_purpose: |
+  Answers "what dispositions are valid for module X, what is the parent of a
+  given disposition, and what short code does it ship under?" Joined to
+  call/lead-activity tables to translate a stored disposition_id into a
+  human-readable label and to roll up child dispositions under their parents.
+grain: one row per (module × disposition) variant — i.e. per allowable disposition inside a given module
+estimated_rows: ~24 (per CSV snapshot supplied by data owner; live table not present in current connection)
+primary_key: iil_module_disposition_id
+foreign_keys:
+  - column: fk_disposition_master_id
+    references: iil_module_disposition.disposition_id   # SELF-REFERENTIAL parent FK (confirmed by data owner)
+    relationship: many-to-one
+  - column: fk_iil_mod_id
+    references: iil_mod.iil_mod_id                       # Module master (e.g. 13 = NSD vertical)
+    relationship: many-to-one
+  - column: fk_iil_mod_fns_id
+    references: iil_mod_fns.iil_mod_fns_id               # Module-function master (e.g. 914 = NSD vertical)
+    relationship: many-to-one
+columns:
+  - name: iil_module_disposition_id
+    type: numeric
+    description: Primary key of the table — unique identifier for this (module × disposition) row.
+    jargon_aliases: ["module disposition id", "imd id", "row id"]
+    is_status_code: false
+    needs_mapping: false
+  - name: disposition_id
+    type: numeric
+    description: |
+      Disposition identifier as used by the module. NOT a FK to
+      iil_dispositions_master (values do not align with disposition_master_id
+      in that table — sample shows disposition_id=63 → "Business Closed"
+      while iil_dispositions_master.disposition_master_id=63 → "No Response").
+      Treat as the module-local disposition code; the same disposition_id
+      may appear in multiple rows mapped to different modules.
+    jargon_aliases: ["disposition id", "disp id"]
+    is_status_code: false
+    needs_mapping: false
+  - name: fk_disposition_master_id
+    type: numeric
+    description: |
+      SELF-REFERENTIAL parent FK — points to another row's disposition_id
+      WITHIN this same iil_module_disposition table (despite the misleading
+      column name, it does NOT reference iil_dispositions_master). NULL
+      indicates a top-level (root) disposition. Confirmed by data owner.
+      Enables a multi-level hierarchy: e.g. "Business Closed" (short NP-BC)
+      has fk_disposition_master_id=14 → "Non Prospective" (short NP), which
+      itself has fk_disposition_master_id=720 → "Talked" (root, NULL parent).
+    jargon_aliases: ["parent disposition", "parent disp id", "disposition parent", "master disposition"]
+    is_status_code: false
+    needs_mapping: false
+    sql_hint: "To find root/top-level dispositions: WHERE fk_disposition_master_id IS NULL. To walk one level up: self-join ON child.fk_disposition_master_id = parent.disposition_id."
+  - name: fk_iil_mod_id
+    type: numeric
+    description: |
+      Foreign key to the module master (iil_mod). Identifies which CRM module
+      this disposition row belongs to. Sample data has only one value: 13 = NSD vertical.
+    jargon_aliases: ["module id", "iil mod id", "mod id"]
+    is_status_code: false
+    needs_mapping: true
+    code_map:
+      13: "NSD vertical"
+    sql_hint: "Filter to NSD-vertical dispositions: WHERE fk_iil_mod_id = 13."
+  - name: enabled
+    type: numeric
+    description: |
+      Flag indicating whether this disposition is currently active and selectable
+      in the module. Follows the same inverted convention used elsewhere in
+      this schema (employee.working, iil_comp_locations.iil_comp_enabled,
+      iil_vertical.status): active = -1, inactive = 0. Never use enabled = 1.
+    jargon_aliases: ["active", "is active", "enabled", "inactive", "disabled"]
+    is_status_code: true
+    needs_mapping: true
+    code_map:
+      -1: "Active (disposition is enabled / selectable)"
+      0:  "Inactive (disposition is disabled / hidden)"
+    sql_hint: "For currently-usable dispositions: WHERE enabled = -1. NEVER use enabled = 1."
+  - name: disposition_name
+    type: character varying
+    description: |
+      Human-readable display label for the disposition (e.g. "Business Closed",
+      "MDC Pitched", "Follow up", "Wrong Number"). Safe to GROUP BY for
+      reports/dashboards. The same name can appear for different
+      disposition_ids in different modules/parents, so combine with
+      fk_iil_mod_id (and fk_disposition_master_id if hierarchy matters)
+      when uniqueness is required.
+    jargon_aliases: ["disposition", "disposition name", "display label", "long name"]
+    is_status_code: false
+    needs_mapping: false
+  - name: fk_iil_mod_fns_id
+    type: numeric
+    description: |
+      Foreign key to the module-function master (iil_mod_fns). Identifies the
+      specific function/workflow inside the module that this disposition is
+      attached to. Sample data has only one value: 914 = NSD vertical.
+    jargon_aliases: ["module function id", "mod fns id", "iil mod fns id", "function id"]
+    is_status_code: false
+    needs_mapping: true
+    code_map:
+      914: "NSD vertical"
+    sql_hint: "Filter to NSD-vertical functions: WHERE fk_iil_mod_fns_id = 914."
+  - name: disposition_sort_order
+    type: numeric
+    description: |
+      UI display sort order within a parent disposition. Per the data owner,
+      this column is NOT to be referenced in query formation — it is
+      presentation-only metadata, not a business attribute. Do not filter,
+      aggregate, or join on this column.
+    jargon_aliases: ["sort order", "display order"]
+    is_status_code: false
+    needs_mapping: false
+    sql_hint: "Do not use disposition_sort_order in WHERE / JOIN / GROUP BY — it is UI-ordering metadata only (per data owner)."
+  - name: disposition_short_name
+    type: character varying
+    description: |
+      Canonical short code for the disposition (e.g. "NP-BC", "T-FU",
+      "MDC-Online", "WN", "NR", "Hot"). This is the stable code used in
+      dashboards and exports — prefer it for filtering / joining when the
+      user names a disposition by its short form. The "-" structure often
+      mirrors the parent → child path (e.g. "NP-BC" = Non Prospective →
+      Business Closed).
+    jargon_aliases: ["short name", "short code", "disposition code", "disp short", "disp code"]
+    is_status_code: false
+    needs_mapping: false
+common_user_questions:
+  - "List all active dispositions for the NSD vertical."
+  - "What is the parent disposition of 'Business Closed' (short code NP-BC)?"
+  - "How many top-level dispositions exist in module 13?"
+  - "Show every child disposition of 'Talked' (disposition_id = 720)."
+  - "What does the disposition short code 'MDC-VC' stand for?"
+  - "Which dispositions are currently disabled (enabled = 0) in NSD?"
+join_recipes:
+  - "Parent disposition lookup (one level up): SELECT c.disposition_name AS child, p.disposition_name AS parent FROM iil_module_disposition c LEFT JOIN iil_module_disposition p ON p.disposition_id = c.fk_disposition_master_id AND p.fk_iil_mod_id = c.fk_iil_mod_id WHERE c.enabled = -1;"
+  - "All children of a given parent disposition_id X: WHERE fk_disposition_master_id = X AND enabled = -1."
+  - "Top-level dispositions only: WHERE fk_disposition_master_id IS NULL AND enabled = -1."
+  - "Restrict to NSD vertical module + function: WHERE fk_iil_mod_id = 13 AND fk_iil_mod_fns_id = 914."
