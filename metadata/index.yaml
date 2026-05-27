@@ -16,7 +16,8 @@ tables:
     keywords: [employee, staff, rep, salesperson, executive, manager, headcount, joining, attrition, designation, department, vertical, hierarchy, reports to, NSD, CSD, grade, level, L1, L2, L3, L4, L5, L6, L7, L8, band, seniority, pay grade]
     critical_codes:
       working: "-1=working, 0=not working (inverted from the usual 1/0)"
-      employee_grade: "TEXT level code — 'L1'..'L8' (rare 'L12') is the seniority/level series the user asks about. Filter with equality e.g. employee_grade = 'L1'. Do NOT use iil_designation_name for grade questions (that's job title: BDE/BM/RM/ZM)."
+      employee_grade: "TEXT level code — 'L1'..'L8' (rare 'L12') is the seniority/level series the user asks about. Filter with equality e.g. employee_grade = 'L1'. Do NOT use iil_designation_name for grade questions (that holds the full job-title text, e.g. 'Branch Manager', 'Relationship Manager', 'Manager' — NOT abbreviations)."
+      iil_designation_name: "TEXT job title stored as the FULL title, never an abbreviation (no 'BM'/'RM'/'ZM'/'BDE'). Match literally & case-insensitively, e.g. ILIKE 'Branch Manager'. BEWARE: 'Branch Manager' and 'Business Manager' are DIFFERENT values — never collapse 'BM' to one of them."
 
   - name: iil_vertical
     file: tables/iil_vertical.yaml

@@ -3,7 +3,7 @@ description: |
   Maps a vertical ID to a vertical name and whether that vertical is
   currently active. Each row represents one named business vertical and
   its head-of-department.
-business_purpose: Answers "what verticals exist, what are they called, are they active, who heads them, and which group do they roll up to."
+business_purpose: Answers "what verticals exist, what are they called, are they active, who heads them, and which group do they roll up to. Always use the normal_name_groups mapping to resolve business-canonical vertical names to the underlying vertical_id lists, if null is not explicitly stated in the question."
 grain: one row per vertical
 estimated_rows: ~64
 primary_key: iil_vertical_id

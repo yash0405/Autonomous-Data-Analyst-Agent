@@ -114,10 +114,35 @@ columns:
     needs_mapping: false
   - name: iil_designation_name
     type: TEXT
-    description: Standardized designation name (e.g. BDE, BM, RM, ZM). NOTE — this is the JOB TITLE, NOT the pay grade. For L1/L2/L3/... questions use employee_grade.
-    jargon_aliases: ["designation", "job title", "role title", "BDE", "BM", "RM", "ZM"]
+    description: |
+      Standardized job title, stored as the FULL human-readable title — NOT an
+      abbreviation. The column contains NO codes like "BDE", "BM", "RM", "ZM".
+      Actual values (most common first) include: "Associate", "Executive",
+      "Service Providers Associate", "Affiliate", "Assistant Manager",
+      "Sr. Executive", "Pool", "Manager", "Trainee", "Relationship Manager",
+      "Team Lead", "Business Manager", "Branch Manager", "Sr. Account Manager",
+      "Regional Manager", "Area Manager", "Branch Sales Manager",
+      "Center Manager", "Zonal Manager", "Cluster Head", up to VP / CXO titles.
+      This is the JOB TITLE, NOT the pay grade — for L1/L2/L3 questions use
+      employee_grade.
+    jargon_aliases: ["designation", "job title", "role title", "position title"]
     is_status_code: false
     needs_mapping: false
+    sql_hint: |
+      Match the user's literal title case-insensitively against the full value,
+      e.g. WHERE iil_designation_name ILIKE 'Branch Manager'. Do NOT expand the
+      user's phrase into an abbreviation and do NOT use leading/trailing
+      wildcards — the column stores full titles, and several titles share a
+      prefix (e.g. "Branch Manager" vs "Branch Sales Manager").
+      AMBIGUOUS abbreviations map to MULTIPLE distinct designations — never
+      silently pick one:
+        - "BM"  -> "Branch Manager" OR "Business Manager"  (DIFFERENT roles)
+        - "RM"  -> "Relationship Manager" OR "Regional Manager"
+        - "AM"  -> "Area Manager" OR "Assistant Manager"
+        - "ZM"  -> "Zonal Manager"
+        - "BSM" -> "Branch Sales Manager"
+      If the user writes "Branch Manager", filter for 'Branch Manager' exactly —
+      do NOT substitute "Business Manager".
   - name: fk_iil_func_area_id
     type: INTEGER
     description: Foreign key to the functional area the employee belongs to.
