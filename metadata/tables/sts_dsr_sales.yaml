@@ -109,16 +109,18 @@ columns:
     needs_mapping: false
   - name: withmgr_or_alone
     type: INTEGER
-    description: Coded flag — meeting held solo by the executive or jointly with a manager.
-    jargon_aliases: ["alone or with manager", "joint meeting", "with manager", "joint visit"]
+    description: Coded flag nominally marking whether a meeting was held solo or jointly with a manager. DO NOT use this column to determine manager presence — it is unreliable for that. Use withmgr_employee_id instead (a value there means a manager was in the meeting).
+    jargon_aliases: ["alone or with manager"]
     is_status_code: true
     needs_mapping: true
+    sql_hint: "Not the source of truth for 'meeting with manager'. To detect manager-accompanied meetings, use withmgr_employee_id (non-null and non-zero = manager present), never this flag."
   - name: withmgr_employee_id
     type: INTEGER
-    description: Employee ID of the accompanying manager on a joint meeting.
-    jargon_aliases: ["accompanying manager", "joint meeting manager"]
+    description: Employee ID of the accompanying manager. THIS is the authoritative signal for whether a manager was present in the meeting — if it holds a value (non-null and non-zero), the meeting happened with a manager; if it is NULL/0/empty, the executive met alone. Use this column, NOT withmgr_or_alone, for any "meeting with manager / joint meeting / with manager vs alone" question.
+    jargon_aliases: ["accompanying manager", "joint meeting manager", "with manager", "joint meeting", "joint visit", "meeting with manager", "manager present", "with mgr or alone"]
     is_status_code: false
     needs_mapping: false
+    sql_hint: "Meetings held WITH a manager: WHERE withmgr_employee_id IS NOT NULL AND withmgr_employee_id <> 0. Solo meetings: the inverse. This presence check supersedes withmgr_or_alone."
   - name: withmgr_func_area_id
     type: INTEGER
     description: Functional area of the accompanying manager.
